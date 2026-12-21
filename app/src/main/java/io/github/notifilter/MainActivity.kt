@@ -19,28 +19,48 @@ import androidx.activity.enableEdgeToEdge
 import androidx.annotation.DrawableRes
 import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.core.app.NotificationManagerCompat
 import io.github.notifilter.ui.HomeScreen
 import io.github.notifilter.ui.NotiFilterTheme
+import io.github.notifilter.ui.ProvideTourTargets
 import io.github.notifilter.ui.RuleEditor
+import io.github.notifilter.ui.TAB_FILTERED
 import io.github.notifilter.ui.TAB_RECENT
+import io.github.notifilter.ui.TAB_RULES
 import io.github.notifilter.ui.TileHint
 import io.github.notifilter.ui.TileHintDialog
-import io.github.notifilter.ui.WelcomeDialog
+import io.github.notifilter.ui.TourOverlay
+import io.github.notifilter.ui.TourStep
+import io.github.notifilter.ui.TourTarget
+import io.github.notifilter.ui.TourTargets
 
 class MainActivity : ComponentActivity() {
     private var hasAccess by mutableStateOf(false)
     private var tab by mutableIntStateOf(0)
     private var editing by mutableStateOf<Editing?>(null)
     private var tileHint by mutableStateOf<TileHint?>(null)
+    private var query by mutableStateOf("")
+
     /** Reopened from the menu; first-time users get the tutorial without asking (see [Store.tutorialSeen]). */
     private var replayingTutorial by mutableStateOf(false)
+    /** How far the tutorial has got beyond what the screen itself shows (see [tourStep]). */
+    private var tourProgress by mutableStateOf(TourProgress.Start)
+    /** The rule made during the tutorial, which the Rules step points at. */
+    private var tourRuleId by mutableStateOf<String?>(null)
+    private val tourTargets = TourTargets()
+
+    /** Tutorial milestones, in order. The steps that only explain something end with a Next button. */
+    private enum class TourProgress { Start, SavedRule, SawFiltered, SawRule, SawAddButton }
 
     /** Opened from the Quick Settings tile: finish after saving so the user lands back where they were. */
     private var fromTile = false
@@ -54,63 +74,194 @@ class MainActivity : ComponentActivity() {
         setContent {
             NotiFilterTheme {
                 val tutorialSeen by Store.tutorialSeen.collectAsState()
-                val current = editing
-                if (current == null) {
-                    HomeScreen(
-                        hasAccess = hasAccess,
-                        tab = tab,
-                        onTabChange = { tab = it },
-                        onOpenAccessSettings = ::openAccessSettings,
-                        onEditRule = { rule, isNew -> editing = Editing(rule, isNew) },
-                        onAddTile = if (Build.VERSION.SDK_INT >= 33) {
-                            {
-                                requestAddTile(
-                                    AddRuleTileService::class.java, R.string.tile_add_rule, R.drawable.ic_tile_add,
-                                    "When an unwanted notification arrives, tap this tile and pick the notification " +
-                                        "to make a rule that hides it.",
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        onAddPauseTile = if (Build.VERSION.SDK_INT >= 33) {
-                            {
-                                requestAddTile(
-                                    ToggleTileService::class.java, R.string.tile_toggle, R.drawable.ic_tile_filter,
-                                    "Tap this tile to pause or resume filtering. While it's off, no notifications are hidden.",
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        onOpenNotification = ::openFiltered,
-                        onShowTutorial = { replayingTutorial = true },
-                    )
-                } else {
-                    BackHandler { editing = null }
-                    key(current.rule.id) {
-                        RuleEditor(
-                            initial = current.rule,
-                            isNew = current.isNew,
-                            onSave = ::saveRule,
-                            onDelete = {
-                                Store.deleteRule(current.rule.id)
-                                editing = null
-                            },
-                            onBack = { editing = null },
+                val touring = !tutorialSeen || replayingTutorial
+                Box(Modifier.fillMaxSize()) {
+                    ProvideTourTargets(tourTargets) { Screens(touring) }
+                    if (touring) {
+                        val recent by Store.recent.collectAsState()
+                        val filtered by Store.filtered.collectAsState()
+                        val rules by Store.rules.collectAsState()
+                        val step = tourStep(
+                            recentEmpty = recent.isEmpty(),
+                            filteredEmpty = filtered.isEmpty(),
+                            ruleExists = rules.any { it.id == tourRuleId },
                         )
+                        step?.let {
+                            TourOverlay(
+                                it,
+                                tourTargets,
+                                onAction = {
+                                    val next = TourProgress.entries.getOrNull(tourProgress.ordinal + 1)
+                                    if (next == null) endTour() else tourProgress = next
+                                },
+                                onSkip = ::endTour,
+                            )
+                        }
                     }
                 }
                 tileHint?.let { TileHintDialog(it, onDismiss = { tileHint = null }) }
-                if (!tutorialSeen || replayingTutorial) {
-                    WelcomeDialog(
-                        onDismiss = {
-                            Store.setTutorialSeen()
-                            replayingTutorial = false
-                        },
-                    )
-                }
             }
+        }
+    }
+
+    /** The home screen, or the rule editor while one is open. */
+    @Composable
+    private fun Screens(touring: Boolean) {
+        val current = editing
+        if (current == null) {
+            HomeScreen(
+                hasAccess = hasAccess,
+                tab = tab,
+                onTabChange = { tab = it },
+                onOpenAccessSettings = ::openAccessSettings,
+                onEditRule = { rule, isNew -> editing = Editing(rule, isNew) },
+                onAddTile = if (Build.VERSION.SDK_INT >= 33) {
+                    {
+                        requestAddTile(
+                            AddRuleTileService::class.java, R.string.tile_add_rule, R.drawable.ic_tile_add,
+                            "When an unwanted notification arrives, tap this tile and pick the notification " +
+                                "to make a rule that hides it.",
+                        )
+                    }
+                } else {
+                    null
+                },
+                onAddPauseTile = if (Build.VERSION.SDK_INT >= 33) {
+                    {
+                        requestAddTile(
+                            ToggleTileService::class.java, R.string.tile_toggle, R.drawable.ic_tile_filter,
+                            "Tap this tile to pause or resume filtering. While it's off, no notifications are hidden.",
+                        )
+                    }
+                } else {
+                    null
+                },
+                onOpenNotification = ::openFiltered,
+                onShowTutorial = ::startTour,
+                tourRuleId = tourRuleId.takeIf { touring && tourProgress == TourProgress.SawFiltered },
+                query = query,
+                onQueryChange = { query = it },
+            )
+        } else {
+            BackHandler { editing = null }
+            key(current.rule.id) {
+                RuleEditor(
+                    initial = current.rule,
+                    isNew = current.isNew,
+                    onSave = ::saveRule,
+                    onDelete = {
+                        Store.deleteRule(current.rule.id)
+                        editing = null
+                    },
+                    onBack = { editing = null },
+                )
+            }
+        }
+    }
+
+    private fun startTour() {
+        tourProgress = TourProgress.Start
+        tourRuleId = null
+        // Searching could hide the notification the tutorial points at.
+        query = ""
+        replayingTutorial = true
+    }
+
+    private fun endTour() {
+        Store.setTutorialSeen()
+        replayingTutorial = false
+    }
+
+    /**
+     * The tutorial's current step, worked out from what's on screen, so it keeps up with whatever
+     * the user does (going back, switching tabs, granting access in Settings) instead of assuming
+     * they followed the arrow. Null hides the tutorial for now, e.g. while editing an existing rule.
+     */
+    private fun tourStep(recentEmpty: Boolean, filteredEmpty: Boolean, ruleExists: Boolean): TourStep? {
+        editing?.let {
+            // Only the editor opened from a notification is part of the tutorial; anything else
+            // (editing a rule, or + later on) is left alone until the user comes back.
+            return if (it.isNew && tourProgress == TourProgress.Start) {
+                TourStep(
+                    "This rule is already filled in to match that notification. Tap Save, and it's hidden " +
+                        "from now on, along with others like it.",
+                    TourTarget.SaveRule,
+                )
+            } else {
+                null
+            }
+        }
+        if (!hasAccess) {
+            return TourStep(
+                "Welcome! First, tap Grant access and switch NotiFilter on. Android shows the same warning " +
+                    "for every app that reads notifications.",
+                TourTarget.GrantAccess,
+            )
+        }
+        return when (tourProgress) {
+            TourProgress.Start -> when {
+                tab != TAB_RECENT -> TourStep(
+                    "Notifications you receive are listed under Recent. Tap it.",
+                    TourTarget.RecentTab,
+                )
+                recentEmpty -> TourStep(
+                    "No notifications yet. When one you don't want arrives, come back here and tap it.",
+                )
+                else -> TourStep(
+                    "Tap a notification you don't want to see again.",
+                    TourTarget.List,
+                    pointAt = TourTarget.FirstRow,
+                )
+            }
+            TourProgress.SavedRule -> if (tab != TAB_FILTERED) {
+                TourStep(
+                    "Rule saved! Notifications it hides go to Filtered. Tap it to have a look.",
+                    TourTarget.FilteredTab,
+                )
+            } else {
+                TourStep(
+                    if (filteredEmpty) {
+                        "From now on, notifications your rules hide are listed here. Tap one to see the rule " +
+                            "that hid it, or tap Open to see the notification itself."
+                    } else {
+                        "Notifications your rules hide are listed here. Tap one to see the rule that hid it, " +
+                            "or tap Open to see the notification itself."
+                    },
+                    TourTarget.List,
+                    pointAt = if (filteredEmpty) null else TourTarget.FirstRow,
+                    action = "Next",
+                )
+            }
+            TourProgress.SawFiltered -> if (tab != TAB_RULES) {
+                TourStep("Your rules live in the Rules tab. Tap it.", TourTarget.RulesTab)
+            } else {
+                TourStep(
+                    if (ruleExists) {
+                        "Here's the rule you just made. Tap a rule to change what it matches, or flip its " +
+                            "switch to turn it off for a while."
+                    } else {
+                        "Your rules are listed here. Tap a rule to change what it matches, or flip its " +
+                            "switch to turn it off for a while."
+                    },
+                    TourTarget.List,
+                    pointAt = TourTarget.NewRule,
+                    action = "Next",
+                )
+            }
+            TourProgress.SawRule -> if (tab != TAB_RULES) {
+                TourStep("Go back to the Rules tab. Tap it.", TourTarget.RulesTab)
+            } else {
+                TourStep(
+                    "You can also write a rule from scratch with +, for example to hide everything from one app.",
+                    TourTarget.AddRule,
+                    action = "Next",
+                )
+            }
+            TourProgress.SawAddButton -> TourStep(
+                "That's it! You can replay this tutorial any time from this menu.",
+                TourTarget.Menu,
+                action = "Done",
+            )
         }
     }
 
@@ -133,6 +284,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun saveRule(rule: Rule) {
+        if (editing?.isNew == true && tourProgress == TourProgress.Start) {
+            tourProgress = TourProgress.SavedRule
+            tourRuleId = rule.id
+        }
         Store.saveRule(rule)
         Toast.makeText(this, "Rule saved", Toast.LENGTH_SHORT).show()
         editing = null

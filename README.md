@@ -10,12 +10,13 @@ A free, open-source Android app that automatically dismisses notifications match
 - **Pause tile.** A second **"Notification filter"** tile turns all filtering on or off. On Android 13+ add it with **⋮ → Add Pause tile**; on older versions, edit your Quick Settings panel and drag it in.
 - **Live preview.** While you edit a rule, you see which of your recent notifications it would have caught.
 - **Filtered history.** See what was dismissed and which rule did it. Tap **Open** to see one you needed after all: recent ones open exactly where the notification would have taken you, older ones open their app. Long-press entries in Recent or Filtered to remove just those from the list.
+- **Search.** The search bar at the top narrows the current tab to rules or notifications containing what you type (app, title, text or pattern).
 - **Export and import** your rules as JSON. Cloud backup is deliberately off (see below), so use this to move rules between phones.
 - Material You design with a dark theme. Supports Android 8.0 (API 26) and newer.
 
 ## Using it
 
-The first time you open the app, a short animated tutorial walks through these steps. Reopen it any time from **⋮ → How it works**.
+The first time you open the app, a guided tutorial walks you through filtering your first notification: a blue arrow points at each button to tap, and moves on when you tap it. Replay it any time from **⋮ → Tutorial**.
 
 1. Install and open the app, then tap **Grant access** and turn on NotiFilter in *Notification access*.
    - Android will warn that the app could reply to messages, answer calls and change Do Not Disturb. That's Android's standard wording for every app with notification access, and apps can't change it. NotiFilter only uses the access to dismiss notifications that match your rules, and it has no internet permission (see [Privacy](#privacy-and-how-to-check-it-yourself)).
