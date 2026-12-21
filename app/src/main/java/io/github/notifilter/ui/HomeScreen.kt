@@ -1,5 +1,6 @@
 package io.github.notifilter.ui
 
+import android.content.Context
 import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -21,10 +22,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
@@ -42,6 +49,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -63,8 +71,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.notifilter.AppLabels
@@ -90,6 +100,11 @@ fun HomeScreen(
     onAddTile: (() -> Unit)?,
     onAddPauseTile: (() -> Unit)?,
     onOpenNotification: (NotificationInfo) -> Unit,
+    onShowTutorial: () -> Unit,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    /** While the tutorial shows off the rule it made, that rule's id, so the list can scroll to it. */
+    tourRuleId: String? = null,
 ) {
     val context = LocalContext.current
     val rules by Store.rules.collectAsState()
@@ -115,20 +130,28 @@ fun HomeScreen(
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
+    // The search bar narrows every tab to what matches; the lists below only ever show these.
+    val search = query.trim()
+    val shownRules = remember(rules, search) { if (search.isEmpty()) rules else rules.filter { it.matches(search, context) } }
+    val shownRecent = remember(recent, search) { if (search.isEmpty()) recent else recent.filter { it.matches(search) } }
+    val shownFiltered = remember(filtered, search) { if (search.isEmpty()) filtered else filtered.filter { it.matches(search) } }
+
     // Items picked by long-pressing in the current tab: rule ids on Rules, notification keys on Recent
-    // and Filtered. Selection mode lasts while anything is selected.
+    // and Filtered. Selection mode lasts while anything is selected. Only items the search shows can
+    // be selected, so a bulk action never touches something hidden by the search.
     var selected by remember { mutableStateOf(emptySet<String>()) }
     val ruleIds = rules.map { it.id }.toSet()
     val selectable = when (tab) {
-        TAB_RULES -> ruleIds
-        TAB_RECENT -> recent.map { it.key }.toSet()
-        else -> filtered.map { it.key }.toSet()
+        TAB_RULES -> shownRules.map { it.id }.toSet()
+        TAB_RECENT -> shownRecent.map { it.key }.toSet()
+        else -> shownFiltered.map { it.key }.toSet()
     }
     val selection = selected intersect selectable
     val selecting = selection.isNotEmpty()
     val toggleSelected = { id: String -> selected = if (id in selection) selection - id else selection + id }
     var pendingDelete by remember { mutableStateOf<Set<String>?>(null) }
     LaunchedEffect(tab) { selected = emptySet() }
+    BackHandler(enabled = search.isNotEmpty()) { onQueryChange("") }
     BackHandler(enabled = selecting) { selected = emptySet() }
 
     Scaffold(
@@ -152,8 +175,15 @@ fun HomeScreen(
                         }
                         return@TopAppBar
                     }
-                    IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, "More") }
+                    IconButton(onClick = { menuOpen = true }, Modifier.tourTarget(TourTarget.Menu)) {
+                        Icon(Icons.Default.MoreVert, "More")
+                    }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        // First, since the tutorial ends by pointing here for anyone who wants it again.
+                        DropdownMenuItem(
+                            text = { Text("Tutorial") },
+                            onClick = { menuOpen = false; onShowTutorial() },
+                        )
                         if (onAddTile != null) {
                             DropdownMenuItem(
                                 text = { Text("Add Quick Settings tile") },
@@ -217,11 +247,14 @@ fun HomeScreen(
         },
         floatingActionButton = {
             if (tab == TAB_RULES && !selecting) {
-                FloatingActionButton(onClick = { onEditRule(Rule(), true) }) { Icon(Icons.Default.Add, "Add rule") }
+                FloatingActionButton(onClick = { onEditRule(Rule(), true) }, Modifier.tourTarget(TourTarget.AddRule)) {
+                    Icon(Icons.Default.Add, "Add rule")
+                }
             }
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
+            SearchBar(query, onQueryChange)
             if (!hasAccess) AccessCard(onOpenAccessSettings)
             // Hidden while selecting, so the master switch isn't mistaken for a bulk action.
             AnimatedVisibility(visible = !selecting) {
@@ -238,21 +271,42 @@ fun HomeScreen(
                 }
             }
             PrimaryTabRow(selectedTabIndex = tab) {
-                Tab(selected = tab == TAB_RULES, onClick = { onTabChange(TAB_RULES) }, text = { Text("Rules") })
-                Tab(selected = tab == TAB_RECENT, onClick = { onTabChange(TAB_RECENT) }, text = { Text("Recent") })
-                Tab(selected = tab == TAB_FILTERED, onClick = { onTabChange(TAB_FILTERED) }, text = { Text("Filtered") })
+                Tab(
+                    selected = tab == TAB_RULES,
+                    onClick = { onTabChange(TAB_RULES) },
+                    text = { Text("Rules") },
+                    modifier = Modifier.tourTarget(TourTarget.RulesTab),
+                )
+                Tab(
+                    selected = tab == TAB_RECENT,
+                    onClick = { onTabChange(TAB_RECENT) },
+                    text = { Text("Recent") },
+                    modifier = Modifier.tourTarget(TourTarget.RecentTab),
+                )
+                Tab(
+                    selected = tab == TAB_FILTERED,
+                    onClick = { onTabChange(TAB_FILTERED) },
+                    text = { Text("Filtered") },
+                    modifier = Modifier.tourTarget(TourTarget.FilteredTab),
+                )
             }
             when (tab) {
                 TAB_RULES -> RulesList(
-                    rules,
+                    shownRules,
+                    search = search,
+                    tourRuleId = tourRuleId,
                     selection = selection,
                     onEdit = { onEditRule(it, false) },
                     onToggleSelected = toggleSelected,
                 )
                 TAB_RECENT -> NotificationList(
-                    items = recent,
+                    items = shownRecent,
                     header = "Tap a notification to make a rule from it, or long-press to select",
-                    empty = if (hasAccess) "Notifications you receive will show up here." else "Grant notification access first.",
+                    empty = when {
+                        search.isNotEmpty() && recent.isNotEmpty() -> noMatches(search)
+                        hasAccess -> "Notifications you receive will show up here."
+                        else -> "Grant notification access first."
+                    },
                     onClear = Store::clearRecent,
                     onClick = { onEditRule(ruleFrom(it), true) },
                     selection = selection,
@@ -268,9 +322,17 @@ fun HomeScreen(
                     },
                 )
                 TAB_FILTERED -> NotificationList(
-                    items = filtered,
-                    header = "${filtered.size} filtered · tap one to see its rule, or long-press to select",
-                    empty = "Notifications dismissed by your rules will show up here.",
+                    items = shownFiltered,
+                    header = if (search.isEmpty()) {
+                        "${filtered.size} filtered · tap one to see its rule, or long-press to select"
+                    } else {
+                        "${shownFiltered.size} of ${filtered.size} filtered · tap one to see its rule, or long-press to select"
+                    },
+                    empty = if (search.isNotEmpty() && filtered.isNotEmpty()) {
+                        noMatches(search)
+                    } else {
+                        "Notifications dismissed by your rules will show up here."
+                    },
                     onClear = Store::clearFiltered,
                     onClick = { n -> rules.firstOrNull { it.id == n.ruleId }?.let { onEditRule(it, false) } },
                     selection = selection,
@@ -327,6 +389,40 @@ fun HomeScreen(
 }
 
 @Composable
+private fun SearchBar(query: String, onQueryChange: (String) -> Unit) {
+    val focus = LocalFocusManager.current
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+        placeholder = { Text("Search rules and notifications") },
+        leadingIcon = { Icon(Icons.Default.Search, null) },
+        trailingIcon = if (query.isEmpty()) {
+            null
+        } else {
+            { IconButton(onClick = { onQueryChange("") }) { Icon(Icons.Default.Close, "Clear search") } }
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(28.dp),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+    )
+}
+
+private fun noMatches(search: String) = "Nothing matches \u201c$search\u201d."
+
+/** Whether the search text appears in the rule's name, app or patterns. */
+private fun Rule.matches(search: String, context: Context): Boolean {
+    val app = packageName.takeIf { it.isNotBlank() }?.let { AppLabels.get(context, it) }
+    return listOfNotNull(displayName, packageName, app, titlePattern, textPattern)
+        .any { it.contains(search, ignoreCase = true) }
+}
+
+/** Whether the search text appears in the notification's app, title, text or the rule that hid it. */
+private fun NotificationInfo.matches(search: String): Boolean =
+    listOfNotNull(appLabel, packageName, title, text, ruleName).any { it.contains(search, ignoreCase = true) }
+
+@Composable
 private fun AccessCard(onOpenAccessSettings: () -> Unit) {
     Card(
         Modifier.fillMaxWidth().padding(16.dp),
@@ -349,7 +445,7 @@ private fun AccessCard(onOpenAccessSettings: () -> Unit) {
                     "internet permission, so nothing can leave your phone.",
                 style = MaterialTheme.typography.bodyMedium,
             )
-            Button(onClick = onOpenAccessSettings) { Text("Grant access") }
+            Button(onClick = onOpenAccessSettings, Modifier.tourTarget(TourTarget.GrantAccess)) { Text("Grant access") }
         }
     }
 }
@@ -357,10 +453,16 @@ private fun AccessCard(onOpenAccessSettings: () -> Unit) {
 @Composable
 private fun RulesList(
     rules: List<Rule>,
+    search: String,
+    tourRuleId: String?,
     selection: Set<String>,
     onEdit: (Rule) -> Unit,
     onToggleSelected: (id: String) -> Unit,
 ) {
+    if (rules.isEmpty() && search.isNotEmpty()) {
+        EmptyText(noMatches(search))
+        return
+    }
     if (rules.isEmpty()) {
         EmptyText(
             "No rules yet. Tap + to add one, or pick a notification from the Recent tab " +
@@ -371,7 +473,15 @@ private fun RulesList(
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val selecting = selection.isNotEmpty()
+    val listState = rememberLazyListState()
+    // New rules go at the end, so bring the tutorial's rule into view for it to point at.
+    LaunchedEffect(tourRuleId) {
+        val index = rules.indexOfFirst { it.id == tourRuleId }
+        if (index >= 0) listState.animateScrollToItem(index + if (rules.size > 1) 1 else 0)
+    }
     LazyColumn(
+        Modifier.tourTarget(TourTarget.List),
+        state = listState,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -391,6 +501,7 @@ private fun RulesList(
             val isSelected = rule.id in selection
             Card(
                 Modifier
+                    .then(if (rule.id == tourRuleId) Modifier.tourTarget(TourTarget.NewRule) else Modifier)
                     .fillMaxWidth()
                     .clip(CardDefaults.shape)
                     .combinedClickable(
@@ -490,12 +601,12 @@ private fun NotificationList(
             }
         }
         HorizontalDivider()
-        LazyColumn {
-            items(sorted, key = { it.key }) { n ->
+        LazyColumn(Modifier.tourTarget(TourTarget.List)) {
+            itemsIndexed(sorted, key = { _, n -> n.key }) { i, n ->
                 val isSelected = n.key in selection
                 NotificationRow(
                     n,
-                    Modifier.combinedClickable(
+                    Modifier.then(if (i == 0) Modifier.tourTarget(TourTarget.FirstRow) else Modifier).combinedClickable(
                         onClick = { if (selecting) onToggleSelected(n.key) else onClick(n) },
                         onLongClickLabel = "Select",
                         onLongClick = {
@@ -561,7 +672,10 @@ private fun OpenButton(n: NotificationInfo, onClick: () -> Unit) {
 
 @Composable
 private fun EmptyText(text: String, onRefresh: (() -> Unit)? = null) {
-    Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        Modifier.fillMaxWidth().tourTarget(TourTarget.List).padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Spacer(Modifier.height(32.dp))
         Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         // After an accidental Clear, the list is empty but the notifications may still be in the shade.

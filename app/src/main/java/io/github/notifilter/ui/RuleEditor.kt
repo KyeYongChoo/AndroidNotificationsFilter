@@ -102,7 +102,11 @@ fun RuleEditor(
                     if (!isNew) {
                         IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, "Delete rule") }
                     }
-                    TextButton(onClick = { onSave(candidate) }, enabled = canSave) { Text("Save") }
+                    TextButton(
+                        onClick = { onSave(candidate) },
+                        enabled = canSave,
+                        modifier = Modifier.tourTarget(TourTarget.SaveRule),
+                    ) { Text("Save") }
                 },
             )
         },
