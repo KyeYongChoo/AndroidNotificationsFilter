@@ -84,6 +84,5 @@ class RuleTest {
         val rule = ruleFrom(notification(text = "Backup (1 of 2) done"))
         assertEquals("", rule.titlePattern)
         assertEquals("Backup \\(\\d+ of \\d+\\) done", rule.textPattern)
-        assertEquals("Shop", rule.name)
     }
 }

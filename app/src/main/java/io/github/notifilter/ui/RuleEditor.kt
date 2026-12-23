@@ -1,5 +1,6 @@
 package io.github.notifilter.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -19,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -27,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -46,7 +50,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.notifilter.AppLabels
@@ -70,7 +73,6 @@ fun RuleEditor(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    var name by rememberSaveable { mutableStateOf(initial.name) }
     var packageName by rememberSaveable { mutableStateOf(initial.packageName) }
     var titlePattern by rememberSaveable { mutableStateOf(initial.titlePattern) }
     var textPattern by rememberSaveable { mutableStateOf(initial.textPattern) }
@@ -78,9 +80,17 @@ fun RuleEditor(
     var enabled by rememberSaveable { mutableStateOf(initial.enabled) }
     var pickingApp by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var showGuide by rememberSaveable { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+
+    // Takes over the screen; what's been typed so far is kept above.
+    if (showGuide) {
+        BackHandler { showGuide = false }
+        PatternGuide(onBack = { showGuide = false })
+        return
+    }
 
     val candidate = initial.copy(
-        name = name.trim(),
         packageName = packageName.trim(),
         titlePattern = titlePattern,
         textPattern = textPattern,
@@ -116,18 +126,11 @@ fun RuleEditor(
                 .padding(padding)
                 .imePadding()
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text("Name (optional)") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (isNew) Instructions(prefilled = !initial.isEmpty)
             OutlinedTextField(
                 value = packageName,
                 onValueChange = { packageName = it },
@@ -136,15 +139,26 @@ fun RuleEditor(
                 singleLine = true,
                 supportingText = {
                     val pkg = packageName.trim()
-                    Text(if (pkg.isEmpty()) "Blank matches every app" else AppLabels.get(context, pkg) ?: "Package name")
+                    Text(if (pkg.isEmpty()) "Which app it comes from. Leave empty for any app." else AppLabels.get(context, pkg) ?: "Package name")
                 },
                 trailingIcon = {
                     IconButton(onClick = { pickingApp = true }) { Icon(Icons.Default.ArrowDropDown, "Choose app") }
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
-            PatternField("Title matches", titlePattern, titleError) { titlePattern = it }
-            PatternField("Text matches", textPattern, textError) { textPattern = it }
+            PatternField("Title", titlePattern, titleError, "Words in its bold first line. Leave empty for any title.") {
+                titlePattern = it
+            }
+            PatternField("Text", textPattern, textError, "Words in the message below the title. Leave empty for any text.") {
+                textPattern = it
+            }
+            Text(
+                "Title and Text find your words anywhere, so “sale” also catches “Big sale today”. Some symbols, " +
+                    "such as ^ and \\d+, have special meanings.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(onClick = { showGuide = true }) { Text("How to write patterns") }
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = ignoreCase, onCheckedChange = { ignoreCase = it })
@@ -154,18 +168,8 @@ fun RuleEditor(
                 Text("Rule enabled", Modifier.weight(1f))
                 Switch(checked = enabled, onCheckedChange = { enabled = it })
             }
-            Text(
-                "A rule hides a notification when every filled-in box matches. Empty boxes are ignored.\n\n" +
-                    "Title and Text only need to appear somewhere in the notification, so \"sale\" also " +
-                    "catches \"Big sale today\". Capital letters don't matter while Ignore case is ticked.\n\n" +
-                    "Some symbols have special meanings: ^ at the start means \"starts with\", $ at the end " +
-                    "means \"ends with\", .* means \"anything\", and \\d+ means \"any number\". A \\ in front " +
-                    "of a symbol, like \\. or \\?, means the symbol itself.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             if (candidate.isEmpty) {
-                Text("Fill in at least one of app, title or text.", color = MaterialTheme.colorScheme.error)
+                Text("Fill in at least one of App, Title and Text.", color = MaterialTheme.colorScheme.error)
             }
 
             HorizontalDivider()
@@ -189,22 +193,58 @@ fun RuleEditor(
     }
 }
 
+/** What a rule is and what its boxes mean, for someone making one for the first time. */
 @Composable
-private fun PatternField(label: String, value: String, error: String?, onChange: (String) -> Unit) {
+private fun Instructions(prefilled: Boolean) {
+    Text(
+        if (prefilled) {
+            "This filtering rule is filled in to hide the notification you picked, and others like it. " +
+                "Save it as it is, or change the boxes to hide more or fewer notifications."
+        } else {
+            "A filtering rule hides notifications as they arrive. Fill in one or more boxes to choose which " +
+                "ones. If you fill in several, a notification has to match all of them to be hidden."
+        },
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Parts of a notification", style = MaterialTheme.typography.labelLarge)
+            NotificationPart("App", "Example Shop", MaterialTheme.typography.bodySmall)
+            NotificationPart("Title", "Flash sale", MaterialTheme.typography.titleMedium)
+            NotificationPart("Text", "50% off everything today only", MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+private fun NotificationPart(label: String, example: String, style: TextStyle) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            label,
+            Modifier.width(56.dp),
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.labelMedium,
+        )
+        Text(example, style = style)
+    }
+}
+
+@Composable
+internal fun PatternField(label: String, value: String, error: String?, help: String?, onChange: (String) -> Unit) {
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
         label = { Text(label) },
         placeholder = { Text("Anything") },
         isError = error != null,
-        supportingText = error?.let { { Text(it) } },
+        supportingText = (error ?: help)?.let { { Text(it) } },
         textStyle = TextStyle(fontFamily = FontFamily.Monospace),
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
         modifier = Modifier.fillMaxWidth(),
     )
 }
 
-/** Shows which of the recently seen notifications this rule would have dismissed. */
+/** Shows which of the notifications we know about, in the shade or already filtered, this rule matches. */
 @Composable
 private fun MatchPreview(rule: Rule?) {
     val recent by Store.recent.collectAsState()
@@ -222,11 +262,11 @@ private fun MatchPreview(rule: Rule?) {
     Text("Preview", style = MaterialTheme.typography.titleMedium)
     val result = matches
     when {
-        rule == null -> Text("Fix the rule above to see what it matches.", style = MaterialTheme.typography.bodyMedium)
+        rule == null -> Text("Complete the rule above to see what it matches.", style = MaterialTheme.typography.bodyMedium)
         result == null -> CircularProgressIndicator()
         else -> {
             Text(
-                "Matches ${result.size} of the last ${sample.size} notifications",
+                "Matches ${result.size} of the ${sample.size} notifications in your Recent and Filtered tabs",
                 style = MaterialTheme.typography.bodyMedium,
             )
             result.take(PREVIEW_LIMIT).forEach { NotificationRow(it) }

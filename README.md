@@ -5,18 +5,20 @@ A free, open-source Android app that automatically dismisses notifications match
 ## Features
 
 - **Regex rules.** Match on the app, the notification title, the notification text, or any combination. Every filled-in condition must match. Blank conditions are ignored.
-- **Manage rules in bulk.** Long-press a rule to start selecting, then turn the selected rules on or off or delete them. *Delete all rules* is in the ⋮ menu.
+- **Manage rules in bulk.** Tap **Select** (or long-press a rule), then turn the selected rules on or off or delete them. *Delete all rules* is in the ⋮ menu.
 - **Create rules from the notification shade.** Add the **"Filter a notification"** Quick Settings tile. Pull down the shade, tap the tile, pick the notification you're annoyed by, and you get a pre-filled rule. Save it and the notification is dismissed straight away.
 - **Pause tile.** A second **"Notification filter"** tile turns all filtering on or off. On Android 13+ add it with **⋮ → Add Pause tile**; on older versions, edit your Quick Settings panel and drag it in.
-- **Live preview.** While you edit a rule, you see which of your recent notifications it would have caught.
-- **Filtered history.** See what was dismissed and which rule did it. Tap **Open** to see one you needed after all: recent ones open exactly where the notification would have taken you, older ones open their app. Long-press entries in Recent or Filtered to remove just those from the list.
+- **Pattern guide.** **How to write patterns**, in the rule editor, teaches regular expressions by example, with a box to try your own.
+- **Live preview.** While you edit a rule, you see which notifications in your Recent and Filtered tabs it matches.
+- **Filtered history.** See what was dismissed and which rule did it. Tap **Open** to see one you needed after all: recent ones open exactly where the notification would have taken you, older ones open their app. Tap **Select** to remove just some entries, or **Clear** to remove them all.
+- **Recent mirrors your notification shade.** It lists what's in the shade right now. A notification leaves the list when you swipe it away, open it, or a rule hides it.
 - **Search.** The search bar at the top narrows the current tab to rules or notifications containing what you type (app, title, text or pattern).
 - **Export and import** your rules as JSON. Cloud backup is deliberately off (see below), so use this to move rules between phones.
 - Material You design with a dark theme. Supports Android 8.0 (API 26) and newer.
 
 ## Using it
 
-The first time you open the app, a guided tutorial walks you through filtering your first notification: a blue arrow points at each button to tap, and moves on when you tap it. Replay it any time from **⋮ → Tutorial**.
+The first time you open the app, a guided tutorial walks you through filtering your first notification: a blue arrow points at each button to tap, and moves on when you tap it. Replay it any time with the **Tutorial** button at the top.
 
 1. Install and open the app, then tap **Grant access** and turn on NotiFilter in *Notification access*.
    - Android will warn that the app could reply to messages, answer calls and change Do Not Disturb. That's Android's standard wording for every app with notification access, and apps can't change it. NotiFilter only uses the access to dismiss notifications that match your rules, and it has no internet permission (see [Privacy](#privacy-and-how-to-check-it-yourself)).
@@ -57,7 +59,7 @@ Your notifications are some of the most sensitive data on your phone. NotiFilter
 - **Google Play:** on the app's store page, open *About this app → App permissions → See more*. It lists no network access. The Data safety section will say *"No data collected"* and *"No data shared"*. Note that Data safety is self-declared, while the permission list comes from the APK itself.
 - **On the phone:** go to *Settings → Apps → NotiFilter → Permissions* (it has none), or long-press the app icon → App info.
 - **From an APK:** run `aapt2 dump permissions app.apk`, or open the APK in Android Studio (*Build → Analyze APK*) and look at the manifest.
-- **From the source:** it's all here. The whole app is about ten Kotlin files.
+- **From the source:** it's all here. The whole app is about a dozen Kotlin files.
 
 One honest caveat: an app without `INTERNET` could in theory pass data to another app through an Intent. NotiFilter only launches Android's own Settings screens, the system file picker you use for export/import, and, when you tap **Open** in the Filtered tab, the app a hidden notification came from (the same thing tapping the notification would have done). You can confirm that by searching the code for `startActivity`, `send(` and `launch(`.
 

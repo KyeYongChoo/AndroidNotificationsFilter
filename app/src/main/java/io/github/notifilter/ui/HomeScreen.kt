@@ -42,6 +42,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -52,6 +53,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -78,7 +80,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.notifilter.AppLabels
-import io.github.notifilter.FilterListenerService
 import io.github.notifilter.NotificationInfo
 import io.github.notifilter.Rule
 import io.github.notifilter.Store
@@ -125,7 +126,7 @@ fun HomeScreen(
             val json = context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }.orEmpty()
             "Imported ${Store.importRules(json)} rules"
         } catch (_: JSONException) {
-            "That file doesn't contain NotiFilter rules"
+            "That file doesn’t contain NotiFilter rules"
         }
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
@@ -136,30 +137,37 @@ fun HomeScreen(
     val shownRecent = remember(recent, search) { if (search.isEmpty()) recent else recent.filter { it.matches(search) } }
     val shownFiltered = remember(filtered, search) { if (search.isEmpty()) filtered else filtered.filter { it.matches(search) } }
 
-    // Items picked by long-pressing in the current tab: rule ids on Rules, notification keys on Recent
-    // and Filtered. Selection mode lasts while anything is selected. Only items the search shows can
-    // be selected, so a bulk action never touches something hidden by the search.
+    // Selection mode, entered with a list's Select button or by long-pressing an item, picks rules (by
+    // id) or Filtered entries (by notification key). Recent has none: it mirrors the notification
+    // shade, so there's nothing to remove. Only items the search shows can be selected, so a bulk
+    // action never touches something hidden by the search.
+    var selectMode by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(emptySet<String>()) }
     val ruleIds = rules.map { it.id }.toSet()
     val selectable = when (tab) {
         TAB_RULES -> shownRules.map { it.id }.toSet()
-        TAB_RECENT -> shownRecent.map { it.key }.toSet()
-        else -> shownFiltered.map { it.key }.toSet()
+        TAB_FILTERED -> shownFiltered.map { it.key }.toSet()
+        else -> emptySet()
     }
     val selection = selected intersect selectable
-    val selecting = selection.isNotEmpty()
-    val toggleSelected = { id: String -> selected = if (id in selection) selection - id else selection + id }
+    val selecting = selectMode && selectable.isNotEmpty()
+    val startSelecting = { selectMode = true }
+    val stopSelecting = { selectMode = false; selected = emptySet() }
+    val toggleSelected = { id: String ->
+        selectMode = true
+        selected = if (id in selection) selection - id else selection + id
+    }
     var pendingDelete by remember { mutableStateOf<Set<String>?>(null) }
-    LaunchedEffect(tab) { selected = emptySet() }
+    LaunchedEffect(tab, selectable.isEmpty()) { stopSelecting() }
     BackHandler(enabled = search.isNotEmpty()) { onQueryChange("") }
-    BackHandler(enabled = selecting) { selected = emptySet() }
+    BackHandler(enabled = selecting) { stopSelecting() }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 navigationIcon = {
                     if (selecting) {
-                        IconButton(onClick = { selected = emptySet() }) { Icon(Icons.Default.Close, "Cancel selection") }
+                        IconButton(onClick = stopSelecting) { Icon(Icons.Default.Close, "Cancel selection") }
                     }
                 },
                 title = { Text(if (selecting) "${selection.size} selected" else "NotiFilter") },
@@ -175,15 +183,9 @@ fun HomeScreen(
                         }
                         return@TopAppBar
                     }
-                    IconButton(onClick = { menuOpen = true }, Modifier.tourTarget(TourTarget.Menu)) {
-                        Icon(Icons.Default.MoreVert, "More")
-                    }
+                    TextButton(onClick = onShowTutorial, Modifier.tourTarget(TourTarget.Tutorial)) { Text("Tutorial") }
+                    IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, "More") }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        // First, since the tutorial ends by pointing here for anyone who wants it again.
-                        DropdownMenuItem(
-                            text = { Text("Tutorial") },
-                            onClick = { menuOpen = false; onShowTutorial() },
-                        )
                         if (onAddTile != null) {
                             DropdownMenuItem(
                                 text = { Text("Add Quick Settings tile") },
@@ -223,24 +225,27 @@ fun HomeScreen(
         bottomBar = {
             if (selecting && tab == TAB_RULES) {
                 BottomAppBar {
-                    TextButton(onClick = { Store.setRulesEnabled(selection, true); selected = emptySet() }) { Text("Turn on") }
-                    TextButton(onClick = { Store.setRulesEnabled(selection, false); selected = emptySet() }) { Text("Turn off") }
+                    TextButton(
+                        onClick = { Store.setRulesEnabled(selection, true); stopSelecting() },
+                        enabled = selection.isNotEmpty(),
+                    ) { Text("Turn on") }
+                    TextButton(
+                        onClick = { Store.setRulesEnabled(selection, false); stopSelecting() },
+                        enabled = selection.isNotEmpty(),
+                    ) { Text("Turn off") }
                     Spacer(Modifier.weight(1f))
                     TextButton(
                         onClick = { pendingDelete = selection },
+                        enabled = selection.isNotEmpty(),
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     ) { Text("Delete") }
                 }
             } else if (selecting) {
-                // Only NotiFilter's own list changes; the label says so, since the notifications
-                // themselves may still be in the shade.
                 BottomAppBar {
                     Spacer(Modifier.weight(1f))
                     TextButton(
-                        onClick = {
-                            if (tab == TAB_RECENT) Store.removeRecent(selection) else Store.removeFiltered(selection)
-                            selected = emptySet()
-                        },
+                        onClick = { Store.removeFiltered(selection); stopSelecting() },
+                        enabled = selection.isNotEmpty(),
                     ) { Text("Remove from list") }
                 }
             }
@@ -295,49 +300,60 @@ fun HomeScreen(
                     shownRules,
                     search = search,
                     tourRuleId = tourRuleId,
+                    selecting = selecting,
                     selection = selection,
+                    onSelect = startSelecting,
                     onEdit = { onEditRule(it, false) },
                     onToggleSelected = toggleSelected,
                 )
                 TAB_RECENT -> NotificationList(
                     items = shownRecent,
-                    header = "Tap a notification to make a rule from it, or long-press to select",
+                    header = { RecentBanner() },
                     empty = when {
                         search.isNotEmpty() && recent.isNotEmpty() -> noMatches(search)
-                        hasAccess -> "Notifications you receive will show up here."
+                        hasAccess -> "No notifications right now. This list shows what’s in your notification " +
+                            "shade, so you can pick one and hide others like it."
                         else -> "Grant notification access first."
                     },
-                    onClear = Store::clearRecent,
                     onClick = { onEditRule(ruleFrom(it), true) },
-                    selection = selection,
-                    onToggleSelected = toggleSelected,
-                    // Brings back anything still in the notification shade, e.g. after removing it by mistake.
-                    onRefresh = {
-                        val message = if (FilterListenerService.reapply()) {
-                            "Reloaded from your notification shade"
-                        } else {
-                            "Turn on notification access first"
-                        }
-                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    trailing = { n ->
+                        FilledTonalButton(onClick = { onEditRule(ruleFrom(n), true) }) { Text("Filter") }
                     },
                 )
                 TAB_FILTERED -> NotificationList(
                     items = shownFiltered,
-                    header = if (search.isEmpty()) {
-                        "${filtered.size} filtered · tap one to see its rule, or long-press to select"
-                    } else {
-                        "${shownFiltered.size} of ${filtered.size} filtered · tap one to see its rule, or long-press to select"
+                    header = {
+                        val count = if (search.isEmpty()) "${filtered.size}" else "${shownFiltered.size} of ${filtered.size}"
+                        ListHeader(
+                            if (selecting) {
+                                "Tap notifications to select or unselect them."
+                            } else {
+                                "$count hidden by your rules. Tap one to see its rule."
+                            },
+                        ) {
+                            if (!selecting) {
+                                TextButton(onClick = startSelecting) { Text("Select") }
+                                TextButton(onClick = Store::clearFiltered) { Text("Clear") }
+                            }
+                        }
                     },
                     empty = if (search.isNotEmpty() && filtered.isNotEmpty()) {
                         noMatches(search)
                     } else {
-                        "Notifications dismissed by your rules will show up here."
+                        "Notifications hidden by your rules will show up here."
                     },
-                    onClear = Store::clearFiltered,
-                    onClick = { n -> rules.firstOrNull { it.id == n.ruleId }?.let { onEditRule(it, false) } },
+                    onClick = { n ->
+                        val rule = rules.firstOrNull { it.id == n.ruleId }
+                        if (rule != null) {
+                            onEditRule(rule, false)
+                        } else {
+                            Toast.makeText(context, "The rule that hid this has been deleted", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    selecting = selecting,
                     selection = selection,
                     onToggleSelected = toggleSelected,
-                    onOpen = onOpenNotification,
+                    trailing = { n -> OpenButton(n, onClick = { onOpenNotification(n) }) },
                 )
             }
         }
@@ -356,13 +372,13 @@ fun HomeScreen(
                     }
                 )
             },
-            text = { Text(if (all) "This can't be undone. To keep a copy, use Export rules first." else "This can't be undone.") },
+            text = { Text(if (all) "This can’t be undone. To keep a copy, use Export rules first." else "This can’t be undone.") },
             confirmButton = {
                 TextButton(
                     onClick = {
                         Store.deleteRules(ids)
                         pendingDelete = null
-                        selected = emptySet()
+                        stopSelecting()
                     },
                 ) { Text("Delete") }
             },
@@ -377,11 +393,13 @@ fun HomeScreen(
             title = { Text("Privacy") },
             text = {
                 Text(
-                    "NotiFilter has no internet permission, so Android itself prevents it from sending " +
-                        "anything off your phone. You can confirm this in the Play Store under " +
-                        "\"About this app → App permissions\", or in Settings → Apps → NotiFilter → Permissions.\n\n" +
-                        "Rules and the recent/filtered lists are stored only in the app's private storage and " +
-                        "are excluded from Google backups. The source code is open for anyone to audit."
+                    "Your notifications never leave your phone. NotiFilter doesn’t have permission to use the " +
+                        "internet, so Android blocks it from sending anything.\n\n" +
+                        "Your rules and your lists of recent and filtered notifications are stored in the app’s " +
+                        "private storage, which other apps can’t read. They aren’t included in cloud backups.\n\n" +
+                        "To check the permissions yourself, open Settings → Apps → NotiFilter → Permissions, or " +
+                        "look under About this app → App permissions in the Play Store. The source code is also " +
+                        "public, so anyone can inspect it."
                 )
             },
         )
@@ -409,12 +427,12 @@ private fun SearchBar(query: String, onQueryChange: (String) -> Unit) {
     )
 }
 
-private fun noMatches(search: String) = "Nothing matches \u201c$search\u201d."
+private fun noMatches(search: String) = "Nothing matches “$search”."
 
-/** Whether the search text appears in the rule's name, app or patterns. */
+/** Whether the search text appears in the rule's app or patterns. */
 private fun Rule.matches(search: String, context: Context): Boolean {
     val app = packageName.takeIf { it.isNotBlank() }?.let { AppLabels.get(context, it) }
-    return listOfNotNull(displayName, packageName, app, titlePattern, textPattern)
+    return listOfNotNull(packageName, app, titlePattern, textPattern)
         .any { it.contains(search, ignoreCase = true) }
 }
 
@@ -433,7 +451,7 @@ private fun AccessCard(onOpenAccessSettings: () -> Unit) {
             Text(
                 "NotiFilter needs to read notifications to dismiss the ones matching your rules. " +
                     "If Android says this is a restricted setting, open App info → ⋮ → " +
-                    "\"Allow restricted settings\" first.",
+                    "Allow restricted settings first.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             // Android's consent dialog for notification access lists every capability it bundles
@@ -455,7 +473,9 @@ private fun RulesList(
     rules: List<Rule>,
     search: String,
     tourRuleId: String?,
+    selecting: Boolean,
     selection: Set<String>,
+    onSelect: () -> Unit,
     onEdit: (Rule) -> Unit,
     onToggleSelected: (id: String) -> Unit,
 ) {
@@ -465,38 +485,35 @@ private fun RulesList(
     }
     if (rules.isEmpty()) {
         EmptyText(
-            "No rules yet. Tap + to add one, or pick a notification from the Recent tab " +
-                "(also reachable from the \"Filter a notification\" Quick Settings tile)."
+            "No filtering rules yet. Rules decide which notifications are hidden.\n\n" +
+                "To make one, pick a notification in the Recent tab, or tap + to start from scratch."
         )
         return
     }
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    val selecting = selection.isNotEmpty()
     val listState = rememberLazyListState()
     // New rules go at the end, so bring the tutorial's rule into view for it to point at.
     LaunchedEffect(tourRuleId) {
         val index = rules.indexOfFirst { it.id == tourRuleId }
-        if (index >= 0) listState.animateScrollToItem(index + if (rules.size > 1) 1 else 0)
+        if (index >= 0) listState.animateScrollToItem(index)
     }
+    ListHeader(
+        if (selecting) {
+            "Tap rules to select or unselect them."
+        } else {
+            "Filtering rules: a notification that matches any of these is hidden. Tap one to change it."
+        },
+    ) {
+        if (!selecting) TextButton(onClick = onSelect) { Text("Select") }
+    }
+    HorizontalDivider()
     LazyColumn(
         Modifier.tourTarget(TourTarget.List),
         state = listState,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Long-press is hard to discover, so say it's there once there's more than one rule to select.
-        // The hint stays in the list while selecting (just reworded): removing and re-adding it would
-        // re-insert it above the rule the list is anchored to, leaving it half scrolled off.
-        if (rules.size > 1) {
-            item(key = "hint") {
-                Text(
-                    if (selecting) "Tap rules to select or unselect them" else "Long-press a rule to select several",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
         items(rules, key = { it.id }) { rule ->
             val isSelected = rule.id in selection
             Card(
@@ -524,16 +541,20 @@ private fun RulesList(
                         Spacer(Modifier.width(8.dp))
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(rule.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val app = rule.packageName.takeIf { it.isNotBlank() }
                         Text(
                             app?.let { AppLabels.get(context, it) ?: it } ?: "Any app",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
+                        if (app != null && rule.titlePattern.isBlank() && rule.textPattern.isBlank()) {
+                            Text("Every notification", style = MaterialTheme.typography.bodySmall)
+                        }
                         if (rule.titlePattern.isNotBlank()) PatternLine("Title", rule.titlePattern)
                         if (rule.textPattern.isNotBlank()) PatternLine("Text", rule.textPattern)
                         if (rule.enabled && rule.compileOrNull() == null) {
-                            Text("Invalid rule — not applied", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            Text("This rule has a mistake in it, so it isn’t used", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     // Hidden while selecting so a stray tap can't flip a rule; use Turn on / Turn off instead.
@@ -568,38 +589,23 @@ private fun PatternLine(label: String, pattern: String) {
 @Composable
 private fun NotificationList(
     items: List<NotificationInfo>,
-    header: String,
+    header: @Composable () -> Unit,
     empty: String,
-    onClear: () -> Unit,
     onClick: (NotificationInfo) -> Unit,
-    selection: Set<String>,
-    onToggleSelected: (key: String) -> Unit,
-    onOpen: ((NotificationInfo) -> Unit)? = null,
-    onRefresh: (() -> Unit)? = null,
+    trailing: @Composable (NotificationInfo) -> Unit,
+    selecting: Boolean = false,
+    selection: Set<String> = emptySet(),
+    /** Null if this list's items can't be selected. */
+    onToggleSelected: ((key: String) -> Unit)? = null,
 ) {
     if (items.isEmpty()) {
-        EmptyText(empty, onRefresh)
+        EmptyText(empty)
         return
     }
     val sorted = remember(items) { items.sortedByDescending { it.postTime } }
     val haptics = LocalHapticFeedback.current
-    val selecting = selection.isNotEmpty()
     Column {
-        // A fixed minimum height so the header doesn't shrink when Clear hides during selection.
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                if (selecting) "Tap notifications to select or unselect them" else header,
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            if (!selecting) {
-                if (onRefresh != null) TextButton(onClick = onRefresh) { Text("Refresh") }
-                TextButton(onClick = onClear) { Text("Clear") }
-            }
-        }
+        header()
         HorizontalDivider()
         LazyColumn(Modifier.tourTarget(TourTarget.List)) {
             itemsIndexed(sorted, key = { _, n -> n.key }) { i, n ->
@@ -607,24 +613,53 @@ private fun NotificationList(
                 NotificationRow(
                     n,
                     Modifier.then(if (i == 0) Modifier.tourTarget(TourTarget.FirstRow) else Modifier).combinedClickable(
-                        onClick = { if (selecting) onToggleSelected(n.key) else onClick(n) },
+                        onClick = { if (selecting) onToggleSelected?.invoke(n.key) else onClick(n) },
                         onLongClickLabel = "Select",
-                        onLongClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onToggleSelected(n.key)
+                        onLongClick = onToggleSelected?.let { toggle ->
+                            {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                toggle(n.key)
+                            }
                         },
                     ),
                     selected = isSelected,
                     leading = if (selecting) {
-                        { Checkbox(checked = isSelected, onCheckedChange = { onToggleSelected(n.key) }) }
+                        { Checkbox(checked = isSelected, onCheckedChange = { onToggleSelected?.invoke(n.key) }) }
                     } else {
                         null
                     },
                     // Hidden while selecting so a stray tap can't open an app.
-                    trailing = onOpen?.takeIf { !selecting }?.let { open -> { OpenButton(n, onClick = { open(n) }) } },
+                    trailing = if (selecting) null else { { trailing(n) } },
                 )
                 HorizontalDivider()
             }
+        }
+    }
+}
+
+/** Says what a list is for, with its [actions] beside it. */
+@Composable
+private fun ListHeader(text: String, actions: @Composable () -> Unit) {
+    // A fixed minimum height so the header doesn't shrink when its buttons hide during selection.
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+        actions()
+    }
+}
+
+/** The Recent tab's instructions, coloured so they can't be mistaken for one of the notifications below. */
+@Composable
+private fun RecentBanner() {
+    Surface(color = MaterialTheme.colorScheme.primaryContainer) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text("Which notification do you want to hide?", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Tap Filter to make a rule from it. This list shows what’s in your notification shade now.",
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
     }
 }
@@ -671,14 +706,12 @@ private fun OpenButton(n: NotificationInfo, onClick: () -> Unit) {
 }
 
 @Composable
-private fun EmptyText(text: String, onRefresh: (() -> Unit)? = null) {
+private fun EmptyText(text: String) {
     Column(
         Modifier.fillMaxWidth().tourTarget(TourTarget.List).padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(32.dp))
         Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        // After an accidental Clear, the list is empty but the notifications may still be in the shade.
-        if (onRefresh != null) TextButton(onClick = onRefresh) { Text("Refresh") }
     }
 }

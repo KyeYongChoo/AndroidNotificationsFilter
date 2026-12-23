@@ -41,7 +41,7 @@ object Store {
     private val _tutorialSeen = MutableStateFlow(true)
     val tutorialSeen: StateFlow<Boolean> = _tutorialSeen
 
-    /** Notifications seen recently that were not filtered, newest first. */
+    /** Unfiltered notifications that are in the notification shade right now, newest first. */
     private val _recent = MutableStateFlow<List<NotificationInfo>>(emptyList())
     val recent: StateFlow<List<NotificationInfo>> = _recent
 
@@ -136,15 +136,11 @@ object Store {
         write(RECENT_FILE, notificationsToJson(_recent.value).toString())
     }
 
-    fun clearRecent() {
-        _recent.value = emptyList()
-        write(RECENT_FILE, "[]")
-    }
-
-    /** Removes the given entries (by notification key) from the Recent list. */
-    fun removeRecent(keys: Set<String>) {
-        _recent.update { list -> list.filterNot { it.key in keys } }
-        write(RECENT_FILE, notificationsToJson(_recent.value).toString())
+    /** Keeps only the Recent entries whose notification key passes [inShade]; the rest have left the shade. */
+    fun retainRecent(inShade: (key: String) -> Boolean) {
+        val before = _recent.value
+        _recent.update { list -> list.filter { inShade(it.key) } }
+        if (_recent.value.size != before.size) write(RECENT_FILE, notificationsToJson(_recent.value).toString())
     }
 
     /** Removes the given entries (by notification key) from the Filtered list. */
@@ -217,7 +213,6 @@ object Store {
 
 private fun Rule.toJson() = JSONObject()
     .put("id", id)
-    .put("name", name)
     .put("enabled", enabled)
     .put("packageName", packageName)
     .put("titlePattern", titlePattern)
@@ -231,7 +226,6 @@ private fun rulesFromJson(json: String): List<Rule> {
         val o = array.getJSONObject(i)
         Rule(
             id = o.optString("id").ifBlank { Rule().id },
-            name = o.optString("name"),
             enabled = o.optBoolean("enabled", true),
             packageName = o.optString("packageName"),
             titlePattern = o.optString("titlePattern"),

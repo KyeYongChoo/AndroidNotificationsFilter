@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
     private var tileHint by mutableStateOf<TileHint?>(null)
     private var query by mutableStateOf("")
 
-    /** Reopened from the menu; first-time users get the tutorial without asking (see [Store.tutorialSeen]). */
+    /** Reopened with the Tutorial button; first-time users get the tutorial without asking (see [Store.tutorialSeen]). */
     private var replayingTutorial by mutableStateOf(false)
     /** How far the tutorial has got beyond what the screen itself shows (see [tourStep]). */
     private var tourProgress by mutableStateOf(TourProgress.Start)
@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
                     {
                         requestAddTile(
                             ToggleTileService::class.java, R.string.tile_toggle, R.drawable.ic_tile_filter,
-                            "Tap this tile to pause or resume filtering. While it's off, no notifications are hidden.",
+                            "Tap this tile to pause or resume filtering. While it’s off, no notifications are hidden.",
                         )
                     }
                 } else {
@@ -183,8 +183,8 @@ class MainActivity : ComponentActivity() {
             // (editing a rule, or + later on) is left alone until the user comes back.
             return if (it.isNew && tourProgress == TourProgress.Start) {
                 TourStep(
-                    "This rule is already filled in to match that notification. Tap Save, and it's hidden " +
-                        "from now on, along with others like it.",
+                    "This rule is already filled in. Tap Save to hide that notification and others like it. " +
+                        "Just practising? You can delete the rule afterwards.",
                     TourTarget.SaveRule,
                 )
             } else {
@@ -201,21 +201,30 @@ class MainActivity : ComponentActivity() {
         return when (tourProgress) {
             TourProgress.Start -> when {
                 tab != TAB_RECENT -> TourStep(
-                    "Notifications you receive are listed under Recent. Tap it.",
+                    "Rules decide which notifications are hidden. Let’s make one from a notification you have " +
+                        "now. Tap Recent.",
                     TourTarget.RecentTab,
                 )
                 recentEmpty -> TourStep(
-                    "No notifications yet. When one you don't want arrives, come back here and tap it.",
+                    "Your notification shade is empty. When a notification you don’t want arrives, come back here " +
+                        "and tap it. Tap Next to see the rest of the app.",
+                    action = "Next",
                 )
                 else -> TourStep(
-                    "Tap a notification you don't want to see again.",
+                    "Tap a notification to hide it and others like it. None you want to hide? Pick any one to " +
+                        "practise, as you can delete the rule afterwards, or tap Next to just look around.",
                     TourTarget.List,
                     pointAt = TourTarget.FirstRow,
+                    action = "Next",
                 )
             }
             TourProgress.SavedRule -> if (tab != TAB_FILTERED) {
                 TourStep(
-                    "Rule saved! Notifications it hides go to Filtered. Tap it to have a look.",
+                    if (tourRuleId != null) {
+                        "Rule saved! Notifications it hides go to Filtered. Tap it to have a look."
+                    } else {
+                        "Notifications your rules hide go to Filtered. Tap it to have a look."
+                    },
                     TourTarget.FilteredTab,
                 )
             } else {
@@ -237,11 +246,11 @@ class MainActivity : ComponentActivity() {
             } else {
                 TourStep(
                     if (ruleExists) {
-                        "Here's the rule you just made. Tap a rule to change what it matches, or flip its " +
-                            "switch to turn it off for a while."
+                        "Here’s the rule you just made. Tap it to change what it hides, or to delete it with the " +
+                            "bin at the top. Its switch turns it off for a while."
                     } else {
-                        "Your rules are listed here. Tap a rule to change what it matches, or flip its " +
-                            "switch to turn it off for a while."
+                        "Your rules are listed here. Tap a rule to change or delete it, or use its switch to " +
+                            "turn it off for a while."
                     },
                     TourTarget.List,
                     pointAt = TourTarget.NewRule,
@@ -258,9 +267,10 @@ class MainActivity : ComponentActivity() {
                 )
             }
             TourProgress.SawAddButton -> TourStep(
-                "That's it! You can replay this tutorial any time from this menu.",
-                TourTarget.Menu,
+                "That’s it! Tap Tutorial whenever you want to see this again.",
+                TourTarget.Tutorial,
                 action = "Done",
+                last = true,
             )
         }
     }
@@ -329,7 +339,7 @@ class MainActivity : ComponentActivity() {
         if (launch != null) {
             startActivity(launch)
         } else {
-            Toast.makeText(this, "Couldn't open ${n.appLabel}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Couldn’t open ${n.appLabel}", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -368,7 +378,7 @@ class MainActivity : ComponentActivity() {
                 )
                 StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> Unit
                 else -> Toast.makeText(
-                    this, "Couldn't add the tile. Add it by editing your Quick Settings.", Toast.LENGTH_SHORT,
+                    this, "Couldn’t add the tile. Add it by editing your Quick Settings.", Toast.LENGTH_SHORT,
                 ).show()
             }
         }

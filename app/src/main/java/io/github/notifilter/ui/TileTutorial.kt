@@ -103,7 +103,7 @@ fun TileHintDialog(hint: TileHint, onDismiss: () -> Unit) {
         dismissButton = {
             if (!last) TextButton(onClick = onDismiss) { Text("Skip") }
         },
-        title = { Text(if (hint.alreadyAdded) "\"${hint.label}\" is already added" else "\"${hint.label}\" added") },
+        title = { Text(if (hint.alreadyAdded) "“${hint.label}” is already added" else "“${hint.label}” added") },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
