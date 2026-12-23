@@ -1,0 +1,2 @@
+- New guided tutorial walks you through setting up NotiFilter
+- Search your rules and notifications
