@@ -1,1 +1,1 @@
-Auto-dismiss notifications with regex rules. No internet permission.
+Dismiss unwanted notifications with a free, open-source app

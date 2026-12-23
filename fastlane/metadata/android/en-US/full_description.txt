@@ -1,7 +1,7 @@
 NotiFilter automatically dismisses the notifications you don't want, using rules you write. It can't send your data anywhere, because it has no internet permission at all.
 
 HOW IT WORKS
-• See an annoying notification? Open the app, tap it in the Recent tab and save the pre-filled rule. It's dismissed straight away, along with every future notification that matches.
+• See an annoying notification? Open the app, tap it in the Recent tab and save the pre-filled regex rule. It's dismissed straight away, along with every future notification that matches.
 • Rules match on the app, the title, the text, or any combination. A rule made from a notification lets numbers vary, so one made from "3 new messages" also catches "12 new messages". Edit it with regular expressions when you need more.
 • A live preview shows which of your recent notifications a rule would catch, while you edit it.
 • The filtered history shows what was dismissed and which rule caught it, with an Open button for the one you actually needed.

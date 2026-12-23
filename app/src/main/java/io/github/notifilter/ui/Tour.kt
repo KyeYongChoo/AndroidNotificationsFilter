@@ -67,14 +67,14 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 /*
- * The guided tour new users get the first time they open the app (and again from ⋮ → Tutorial): a
+ * The guided tour new users get the first time they open the app (and again from the Tutorial button): a
  * bouncing blue arrow and a speech bubble that point at the real buttons, one at a time, and move on
  * when the user taps them, like a game's tutorial level. Everything outside the highlighted spot is
  * dimmed and ignores taps, so the next step is always obvious; Skip leaves the tour at any point.
  */
 
 /** Things on screen the tour can point at. Screens mark them with [tourTarget]. */
-enum class TourTarget { GrantAccess, RulesTab, RecentTab, FilteredTab, List, FirstRow, NewRule, AddRule, SaveRule, Menu }
+enum class TourTarget { GrantAccess, RulesTab, RecentTab, FilteredTab, List, FirstRow, NewRule, AddRule, SaveRule, Tutorial }
 
 /** Where each marked element currently is, in the root's coordinates. */
 class TourTargets {
@@ -105,6 +105,8 @@ data class TourStep(
     val spotlight: TourTarget? = null,
     val pointAt: TourTarget? = spotlight,
     val action: String? = null,
+    /** The final step has nothing left to skip. */
+    val last: Boolean = false,
 )
 
 /** The tour's blue, the same in light and dark themes so the arrow always stands out like a game's. */
@@ -285,8 +287,10 @@ private fun Bubble(step: TourStep, onAction: () -> Unit, onSkip: () -> Unit, mod
                 style = MaterialTheme.typography.bodyLarge,
             )
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onSkip, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
-                    Text(if (step.action == null) "Skip tutorial" else "Skip")
+                if (!step.last) {
+                    TextButton(onClick = onSkip, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
+                        Text("Skip tutorial")
+                    }
                 }
                 if (step.action != null) {
                     Spacer(Modifier.size(4.dp))

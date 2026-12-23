@@ -1,0 +1,5 @@
+- New guide to writing patterns, with examples and a box to try your own
+- Clearer instructions when making a rule
+- Recent now shows exactly what's in your notification shade
+- Select buttons for changing several rules or entries at once
+- Rules no longer have names; they show their app and patterns instead

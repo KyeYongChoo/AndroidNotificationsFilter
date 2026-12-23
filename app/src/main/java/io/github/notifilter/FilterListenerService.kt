@@ -44,6 +44,12 @@ class FilterListenerService : NotificationListenerService() {
         handler.post { process(sbn) }
     }
 
+    /** Swiped away, opened, withdrawn by its app or dismissed by us: either way it leaves the Recent list. */
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        // On the same thread as process(), so a removal can't overtake the post it follows.
+        handler.post { Store.retainRecent { it != sbn.key } }
+    }
+
     private fun reapplyToActive() {
         handler.post {
             val active = try {
@@ -52,7 +58,12 @@ class FilterListenerService : NotificationListenerService() {
                 Log.w(TAG, "Listener not connected", e)
                 null
             }
-            active?.forEach(::process)
+            if (active != null) {
+                // Anything removed while we weren't connected never reached onNotificationRemoved.
+                val keys = active.mapTo(HashSet()) { it.key }
+                Store.retainRecent { it in keys }
+                active.forEach(::process)
+            }
         }
     }
 
@@ -69,7 +80,7 @@ class FilterListenerService : NotificationListenerService() {
             return
         }
         dismiss(sbn)
-        Store.recordFiltered(info.copy(ruleId = rule.id, ruleName = rule.displayName), sbn.notification.contentIntent)
+        Store.recordFiltered(info.copy(ruleId = rule.id, ruleName = rule.summary), sbn.notification.contentIntent)
     }
 
     private fun dismiss(sbn: StatusBarNotification) {
@@ -129,13 +140,11 @@ class FilterListenerService : NotificationListenerService() {
         private var instance: FilterListenerService? = null
 
         /**
-         * Re-runs the rules over everything currently in the notification shade, which also puts
-         * unfiltered ones back in the Recent list. Returns false if the listener isn't connected.
+         * Re-runs the rules over everything currently in the notification shade, which also syncs the
+         * Recent list with it. Does nothing if the listener isn't connected.
          */
-        fun reapply(): Boolean {
-            val service = instance ?: return false
-            service.reapplyToActive()
-            return true
+        fun reapply() {
+            instance?.reapplyToActive()
         }
     }
 }

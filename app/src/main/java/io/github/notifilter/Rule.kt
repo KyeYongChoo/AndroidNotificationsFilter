@@ -11,7 +11,6 @@ import java.util.regex.PatternSyntaxException
  */
 data class Rule(
     val id: String = UUID.randomUUID().toString(),
-    val name: String = "",
     val enabled: Boolean = true,
     /** Exact package name of the posting app, or blank for any app. */
     val packageName: String = "",
@@ -23,8 +22,9 @@ data class Rule(
     val isEmpty: Boolean
         get() = packageName.isBlank() && titlePattern.isBlank() && textPattern.isBlank()
 
-    val displayName: String
-        get() = name.ifBlank { titlePattern.ifBlank { textPattern.ifBlank { packageName } } }
+    /** What the rule looks for, in one line, to tell it apart from others where its app is already shown. */
+    val summary: String
+        get() = titlePattern.ifBlank { textPattern.ifBlank { "everything from this app" } }
 
     val flags: Int
         get() = if (ignoreCase) Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE else 0
@@ -89,7 +89,6 @@ fun patternAnyNumber(literal: String): String = literal.split(DIGITS).joinToStri
  * line, with numbers allowed to change. The user can generalise it further before saving.
  */
 fun ruleFrom(n: NotificationInfo) = Rule(
-    name = n.title.ifBlank { n.appLabel }.take(60),
     packageName = n.packageName,
     titlePattern = if (n.title.isNotBlank()) "^${patternAnyNumber(n.title)}$" else "",
     textPattern = if (n.text.isNotBlank()) patternAnyNumber(n.text.lineSequence().first()) else "",
@@ -105,5 +104,6 @@ data class NotificationInfo(
     val postTime: Long,
     /** Set when this notification was dismissed by a rule. */
     val ruleId: String? = null,
+    /** That rule's [Rule.summary] at the time, so it can still be shown once the rule is deleted. */
     val ruleName: String? = null,
 )
