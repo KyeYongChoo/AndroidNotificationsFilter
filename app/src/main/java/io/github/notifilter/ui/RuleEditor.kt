@@ -162,10 +162,10 @@ fun RuleEditor(
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
-            KeywordFields("Keywords in title", titleKeywords, titleErrors, titleHelp(source)) {
+            KeywordFields("Keywords in title", titleKeywords, titleErrors, titleHelp(source), "Leave empty for any title") {
                 titleKeywords = it
             }
-            KeywordFields("Keywords in text", textKeywords, textErrors, textHelp(source)) {
+            KeywordFields("Keywords in text", textKeywords, textErrors, textHelp(source), "Leave empty for any text") {
                 textKeywords = it
             }
             if (candidate.matchesWholeApp) WholeAppWarning(candidate.packageName)
@@ -296,7 +296,7 @@ private fun NotificationPart(label: String, example: String, style: TextStyle) {
 
 /**
  * A box for each of [keywords], any of which can match, with a button to add another. [errors] has an entry
- * for each keyword. A keyword can also be a pattern.
+ * for each keyword. A keyword can also be a pattern. [placeholder] says what leaving the only box empty does.
  */
 @Composable
 internal fun KeywordFields(
@@ -304,6 +304,7 @@ internal fun KeywordFields(
     keywords: List<String>,
     errors: List<String?>,
     help: String?,
+    placeholder: String,
     onChange: (List<String>) -> Unit,
 ) {
     val lastBox = remember { FocusRequester() }
@@ -337,7 +338,7 @@ internal fun KeywordFields(
                 value = keyword,
                 onValueChange = { new -> onChange(keywords.mapIndexed { i, old -> if (i == index) new else old }) },
                 label = { Text(if (index == 0) label else "Another keyword") },
-                placeholder = { Text(if (several) "Type a keyword" else "Anything") },
+                placeholder = { Text(if (several) "Type a keyword" else placeholder) },
                 isError = error != null,
                 supportingText = (error ?: help.takeIf { index == 0 })?.let { { Text(it) } },
                 trailingIcon = if (several) {

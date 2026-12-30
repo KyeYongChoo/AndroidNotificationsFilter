@@ -88,7 +88,7 @@ private fun TryIt() {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Try it", style = MaterialTheme.typography.titleMedium)
-            KeywordFields("Keyword or pattern", keywords, errors, help = null) { keywords = it }
+            KeywordFields("Keyword or pattern", keywords, errors, help = null, placeholder = "Anything") { keywords = it }
             OutlinedTextField(
                 value = sample,
                 onValueChange = { sample = it },
