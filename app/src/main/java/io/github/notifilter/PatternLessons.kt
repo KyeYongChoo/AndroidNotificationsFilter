@@ -61,11 +61,11 @@ val patternLessons = listOf(
     ),
     PatternLesson(
         "Whole words only",
-        "“sale” is also found inside “wholesale”. To find it only as a word by itself, type \\b just before and " +
-            "just after it.",
-        "\\bsale\\b",
-        matches = listOf("Big sale today"),
-        misses = listOf("Wholesale prices"),
+        "Blocking “off” to stop ads would also hide “Your coffee is ready”, because “off” is inside “coffee”. To " +
+            "find it only as a word by itself, type \\b just before and just after it.",
+        "\\boff\\b",
+        matches = listOf("Get $5 off today", "Shoes half off!"),
+        misses = listOf("Your coffee is ready"),
     ),
     PatternLesson(
         "Finding a price like $5",
