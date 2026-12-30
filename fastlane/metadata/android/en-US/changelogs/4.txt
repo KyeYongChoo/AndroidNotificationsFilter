@@ -1,0 +1,6 @@
+- New "Add another keyword" button: give each keyword its own box, and one rule looks for any of them
+- Clearer names for the boxes in a rule: Keywords in title, Keywords in text
+- Rules made from a notification show what its title and text say
+- A warning when a rule would hide everything from an app
+- Simpler rule page: capital letters never matter, and new rules no longer show an off switch
+- The pattern guide starts with a plain keyword and has an easier example for symbols

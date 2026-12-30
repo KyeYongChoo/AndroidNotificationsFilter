@@ -15,26 +15,35 @@ class PatternLesson(
 /** Simplest first, so readers can stop as soon as they know enough. */
 val patternLessons = listOf(
     PatternLesson(
-        "Plain words",
+        "Keywords",
         "Most rules only need a word or phrase. It can appear anywhere, even inside a longer word, and " +
-            "capital letters don’t matter while Ignore case is ticked.",
+            "capital letters don’t matter.",
         "sale",
         matches = listOf("Big SALE today", "Wholesale prices"),
         misses = listOf("New arrivals"),
     ),
     PatternLesson(
-        "Any of several words",
-        "Put | between the choices. It means “or”.",
-        "sale|promo|coupon",
-        matches = listOf("Your promo code", "Coupon inside"),
+        "Any of several keywords",
+        "Tap Add another keyword to get a box for each one. A notification only needs to contain one of them. " +
+            "You can also type them all in one box with | between them, which means “or”.",
+        "sale|promo",
+        matches = listOf("Big SALE today", "Your promo code"),
         misses = listOf("Your receipt"),
     ),
     PatternLesson(
+        "Any one digit",
+        "\\d stands for a single digit, from 0 to 9.",
+        "Only \\d left",
+        matches = listOf("Only 5 left"),
+        misses = listOf("Only 50 left"),
+    ),
+    PatternLesson(
         "Any number",
-        "\\d+ stands for a number of any length.",
-        "\\d+% off",
-        matches = listOf("Get 5% off", "Now 50% off everything"),
-        misses = listOf("Half price today"),
+        "With a + after it, \\d+ stands for a whole number, whether it has one digit or many. This is usually the " +
+            "one you want.",
+        "Only \\d+ left",
+        matches = listOf("Only 5 left", "Only 50 left"),
+        misses = listOf("Only a few left"),
     ),
     PatternLesson(
         "Anything in between",
@@ -52,17 +61,18 @@ val patternLessons = listOf(
     ),
     PatternLesson(
         "Whole words only",
-        "\\b marks the edge of a word, so a short word isn’t found inside a longer one.",
-        "\\bad\\b",
-        matches = listOf("Ad: new shoes"),
-        misses = listOf("Download finished"),
+        "Blocking “off” to stop ads would also hide “Your coffee is ready”, because “off” is inside “coffee”. To " +
+            "find it only as a word by itself, type \\b just before and just after it.",
+        "\\boff\\b",
+        matches = listOf("Get $5 off today", "Shoes half off!"),
+        misses = listOf("Your coffee is ready"),
     ),
     PatternLesson(
-        "Symbols as themselves",
-        "These symbols have special meanings: . ? * + | ^ $ \\ ( ) [ ] { }. To match one as an ordinary " +
-            "character, put \\ in front of it.",
-        "\\$5\\.00",
-        matches = listOf("Only $5.00 today"),
-        misses = listOf("Only $5 today"),
+        "Finding a price like $5",
+        "Typing $5 by itself won’t find it, because $ has a special job in patterns. Type \\ just before it to look " +
+            "for the symbol itself. The same goes for these: . ? * + | ^ $ \\ ( ) [ ] { }.",
+        "\\$5",
+        matches = listOf("Only $5 today"),
+        misses = listOf("Only 5 left"),
     ),
 )

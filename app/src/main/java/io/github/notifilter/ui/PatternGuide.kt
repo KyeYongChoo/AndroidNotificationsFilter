@@ -1,5 +1,6 @@
 package io.github.notifilter.ui
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,6 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -36,11 +38,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.github.notifilter.PatternLesson
 import io.github.notifilter.Rule
-import io.github.notifilter.patternError
+import io.github.notifilter.joinKeywords
+import io.github.notifilter.keywordErrors
 import io.github.notifilter.patternLessons
+import io.github.notifilter.splitKeywords
 import java.util.regex.Pattern
 
-/** Teaches the patterns used in a rule's Title and Text boxes, by example and with a box to experiment in. */
+/** Teaches the patterns used in a rule's keyword boxes, by example and with a box to experiment in. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PatternGuide(onBack: () -> Unit) {
@@ -64,8 +68,9 @@ fun PatternGuide(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                "The Title and Text boxes of a rule hold patterns, which describe the words to look for. They’re " +
-                    "also called regular expressions, or regex. You can go a long way with just the first example.",
+                "To hide notifications that contain a word, just type that word. Most rules need nothing more. " +
+                    "The rest of this page is for when you want to be more exact, using patterns, also called " +
+                    "regular expressions or regex.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             TryIt()
@@ -76,20 +81,21 @@ fun PatternGuide(onBack: () -> Unit) {
 
 @Composable
 private fun TryIt() {
-    var pattern by rememberSaveable { mutableStateOf("\\d+% off") }
-    var sample by rememberSaveable { mutableStateOf("Get 50% off today") }
-    val error = remember(pattern) { patternError(pattern, ignoreCase = true) }
+    var keywords by rememberSaveable { mutableStateOf(listOf("sale")) }
+    var sample by rememberSaveable { mutableStateOf("Big SALE today") }
+    val pattern = remember(keywords) { joinKeywords(keywords) }
+    val errors = remember(keywords) { keywordErrors(keywords, ignoreCase = true) }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Try it", style = MaterialTheme.typography.titleMedium)
-            PatternField("Pattern", pattern, error, help = null) { pattern = it }
+            KeywordFields("Keyword or pattern", keywords, errors, help = null, placeholder = "Anything") { keywords = it }
             OutlinedTextField(
                 value = sample,
                 onValueChange = { sample = it },
                 label = { Text("Notification text") },
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (error == null) {
+            if (errors.all { it == null }) {
                 val matches = remember(pattern, sample) {
                     pattern.isBlank() || Pattern.compile(pattern, Rule().flags).matcher(sample).find()
                 }
@@ -105,17 +111,52 @@ private fun Lesson(lesson: PatternLesson) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(lesson.heading, style = MaterialTheme.typography.titleMedium)
             Text(lesson.explanation, style = MaterialTheme.typography.bodyMedium)
-            Text(
-                lesson.pattern,
-                Modifier.padding(vertical = 4.dp),
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.titleMedium,
-                fontFamily = FontFamily.Monospace,
-            )
+            val keywords = remember(lesson) { splitKeywords(lesson.pattern) }
+            if (keywords.size > 1) {
+                SameAsSeparateBoxes(lesson.pattern, keywords)
+            } else {
+                PatternText(lesson.pattern, Modifier.padding(vertical = 4.dp))
+            }
             lesson.matches.forEach { Verdict(it, matches = true) }
             lesson.misses.forEach { Verdict(it, matches = false) }
         }
     }
+}
+
+/** Shows that typing [pattern] in one box does the same as giving each of its [keywords] a box, as the editor does. */
+@Composable
+private fun SameAsSeparateBoxes(pattern: String, keywords: List<String>) {
+    Column(Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ExampleBox(pattern)
+        Text("is the same as", style = MaterialTheme.typography.bodyMedium)
+        keywords.forEachIndexed { index, keyword ->
+            if (index > 0) Text("or", Modifier.padding(start = 16.dp), style = MaterialTheme.typography.titleMedium)
+            ExampleBox(keyword)
+        }
+    }
+}
+
+/** Looks like one of the editor's boxes, but can't be typed in. */
+@Composable
+private fun ExampleBox(pattern: String) {
+    PatternText(
+        pattern,
+        Modifier
+            .fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.outline, OutlinedTextFieldDefaults.shape)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    )
+}
+
+@Composable
+private fun PatternText(pattern: String, modifier: Modifier) {
+    Text(
+        pattern,
+        modifier,
+        color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.titleMedium,
+        fontFamily = FontFamily.Monospace,
+    )
 }
 
 @Composable

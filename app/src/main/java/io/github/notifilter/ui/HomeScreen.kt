@@ -83,7 +83,6 @@ import io.github.notifilter.AppLabels
 import io.github.notifilter.NotificationInfo
 import io.github.notifilter.Rule
 import io.github.notifilter.Store
-import io.github.notifilter.ruleFrom
 import org.json.JSONException
 
 const val TAB_RULES = 0
@@ -98,6 +97,7 @@ fun HomeScreen(
     onTabChange: (Int) -> Unit,
     onOpenAccessSettings: () -> Unit,
     onEditRule: (rule: Rule, isNew: Boolean) -> Unit,
+    onFilterNotification: (NotificationInfo) -> Unit,
     onAddTile: (() -> Unit)?,
     onAddPauseTile: (() -> Unit)?,
     onOpenNotification: (NotificationInfo) -> Unit,
@@ -315,9 +315,9 @@ fun HomeScreen(
                             "shade, so you can pick one and hide others like it."
                         else -> "Grant notification access first."
                     },
-                    onClick = { onEditRule(ruleFrom(it), true) },
+                    onClick = onFilterNotification,
                     trailing = { n ->
-                        FilledTonalButton(onClick = { onEditRule(ruleFrom(n), true) }) { Text("Filter") }
+                        FilledTonalButton(onClick = { onFilterNotification(n) }) { Text("Filter") }
                     },
                 )
                 TAB_FILTERED -> NotificationList(
@@ -548,7 +548,7 @@ private fun RulesList(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (app != null && rule.titlePattern.isBlank() && rule.textPattern.isBlank()) {
+                        if (rule.matchesWholeApp) {
                             Text("Every notification", style = MaterialTheme.typography.bodySmall)
                         }
                         if (rule.titlePattern.isNotBlank()) PatternLine("Title", rule.titlePattern)

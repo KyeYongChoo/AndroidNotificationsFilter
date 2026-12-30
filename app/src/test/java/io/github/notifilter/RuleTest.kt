@@ -32,6 +32,9 @@ class RuleTest {
     fun ignoreCaseIsRespected() {
         assertTrue(Rule(titlePattern = "sale").matches(notification(title = "SALE")))
         assertFalse(Rule(titlePattern = "sale", ignoreCase = false).matches(notification(title = "SALE")))
+        // The README's way to make capitals matter in a new rule.
+        assertFalse(Rule(titlePattern = "(?-i)sale").matches(notification(title = "SALE")))
+        assertTrue(Rule(titlePattern = "(?-i)sale").matches(notification(title = "sale")))
     }
 
     @Test
@@ -47,6 +50,72 @@ class RuleTest {
         val ok = Rule(titlePattern = "a")
         val compiled = compileAll(listOf(ok, Rule(titlePattern = "b", enabled = false), Rule(titlePattern = "[")))
         assertEquals(listOf(ok), compiled.map { it.rule })
+    }
+
+    @Test
+    fun anyKeywordCanMatch() {
+        val rule = Rule(titlePattern = joinKeywords(listOf("^Flash sale$", "promo")))
+        assertTrue(rule.matches(notification(title = "Flash sale")))
+        assertTrue(rule.matches(notification(title = "New promo")))
+        assertFalse(rule.matches(notification(title = "Your receipt")))
+    }
+
+    @Test
+    fun blankKeywordsAreDroppedSoTheyCannotMatchEverything() {
+        assertEquals("sale", joinKeywords(listOf("sale", "")))
+        assertEquals("sale|promo", joinKeywords(listOf("", "sale", " ", "promo")))
+        assertEquals("", joinKeywords(listOf("", "")))
+        for (typed in listOf("sale|", "sale| ", "sale||", "|sale")) assertEquals("sale", joinKeywords(listOf(typed)))
+        assertEquals("", joinKeywords(listOf("|")))
+    }
+
+    @Test
+    fun patternsSplitIntoKeywordsAndBack() {
+        val expected = mapOf(
+            "" to listOf(""),
+            "sale " to listOf("sale "),
+            "sale|promo|\\d+% off" to listOf("sale", "promo", "\\d+% off"),
+            "^Flash sale$|promo" to listOf("^Flash sale$", "promo"),
+            "a\\|b" to listOf("a\\|b"), // an ordinary | character
+            "a\\\\|b" to listOf("a\\\\", "b"), // an ordinary \ character, then an “or”
+            "(a|b)c|d" to listOf("(a|b)c", "d"),
+            "[|(]|d" to listOf("[|(]", "d"),
+            "\\Qa|b\\E|c" to listOf("\\Qa|b\\E", "c"),
+            "\\Qa|b" to listOf("\\Qa|b"),
+            "(a|b" to listOf("(a|b"),
+            "+|b" to listOf("+|b"), // splitting would leave an invalid keyword
+        )
+        for ((pattern, keywords) in expected) {
+            assertEquals(pattern, keywords, splitKeywords(pattern))
+            assertEquals(pattern, joinKeywords(keywords))
+        }
+    }
+
+    @Test
+    fun ruleFromBlankNotificationMatchesWholeApp() {
+        assertTrue(ruleFrom(notification(title = "", text = "")).matchesWholeApp)
+        assertFalse(ruleFrom(notification(title = "Sale", text = "")).matchesWholeApp)
+        assertFalse(ruleFrom(notification(title = "", text = "Sale")).matchesWholeApp)
+        assertFalse(Rule().matchesWholeApp)
+    }
+
+    @Test
+    fun keywordErrorsAreFoundOneByOne() {
+        assertEquals(listOf(null, null), keywordErrors(listOf("sale", ""), true))
+        // Joined, these would be the valid (|), which matches everything.
+        assertTrue(keywordErrors(listOf("(", ")"), true).all { it != null })
+        val second = keywordErrors(listOf("sale", "("), true)
+        assertTrue(second[0] == null && second[1] != null)
+        val together = keywordErrors(listOf("(?<a>x)", "(?<a>y)"), true)
+        assertTrue(together[0] == null && together[1] != null)
+    }
+
+    @Test
+    fun excerptsAreOneShortLine() {
+        assertEquals("Flash sale", excerpt(" Flash sale "))
+        assertEquals("50% off Today only", excerpt("50% off\nToday only"))
+        assertEquals("Big…", excerpt("Big sale", maxLength = 4))
+        assertEquals("Hi…", excerpt("Hi\uD83D\uDE00 there", maxLength = 3)) // would cut the emoji in half
     }
 
     @Test
