@@ -1,5 +1,6 @@
 package io.github.notifilter.ui
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,6 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -39,6 +41,7 @@ import io.github.notifilter.Rule
 import io.github.notifilter.joinKeywords
 import io.github.notifilter.keywordErrors
 import io.github.notifilter.patternLessons
+import io.github.notifilter.splitKeywords
 import java.util.regex.Pattern
 
 /** Teaches the patterns used in a rule's keyword boxes, by example and with a box to experiment in. */
@@ -108,17 +111,52 @@ private fun Lesson(lesson: PatternLesson) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(lesson.heading, style = MaterialTheme.typography.titleMedium)
             Text(lesson.explanation, style = MaterialTheme.typography.bodyMedium)
-            Text(
-                lesson.pattern,
-                Modifier.padding(vertical = 4.dp),
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.titleMedium,
-                fontFamily = FontFamily.Monospace,
-            )
+            val keywords = remember(lesson) { splitKeywords(lesson.pattern) }
+            if (keywords.size > 1) {
+                SameAsSeparateBoxes(lesson.pattern, keywords)
+            } else {
+                PatternText(lesson.pattern, Modifier.padding(vertical = 4.dp))
+            }
             lesson.matches.forEach { Verdict(it, matches = true) }
             lesson.misses.forEach { Verdict(it, matches = false) }
         }
     }
+}
+
+/** Shows that typing [pattern] in one box does the same as giving each of its [keywords] a box, as the editor does. */
+@Composable
+private fun SameAsSeparateBoxes(pattern: String, keywords: List<String>) {
+    Column(Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ExampleBox(pattern)
+        Text("is the same as", style = MaterialTheme.typography.bodyMedium)
+        keywords.forEachIndexed { index, keyword ->
+            if (index > 0) Text("or", Modifier.padding(start = 16.dp), style = MaterialTheme.typography.titleMedium)
+            ExampleBox(keyword)
+        }
+    }
+}
+
+/** Looks like one of the editor's boxes, but can't be typed in. */
+@Composable
+private fun ExampleBox(pattern: String) {
+    PatternText(
+        pattern,
+        Modifier
+            .fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.outline, OutlinedTextFieldDefaults.shape)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    )
+}
+
+@Composable
+private fun PatternText(pattern: String, modifier: Modifier) {
+    Text(
+        pattern,
+        modifier,
+        color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.titleMedium,
+        fontFamily = FontFamily.Monospace,
+    )
 }
 
 @Composable
