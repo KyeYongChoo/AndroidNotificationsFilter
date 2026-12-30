@@ -66,23 +66,54 @@ fun patternError(pattern: String, ignoreCase: Boolean): String? {
     }
 }
 
-/** Adds an “or” (|) to the end of [pattern], ready for another keyword to be typed after it. */
-fun addOr(pattern: String): String = pattern.trimEnd() + "|"
-
 /**
- * Removes any “or” (|) at the end of [pattern] that has no keyword after it yet. Left in, it would mean
- * “or nothing at all”, which matches every notification.
+ * Splits [pattern] at each “or” (|) into its keywords, so each can have its own box. There's always at least
+ * one, which may be blank. A | that isn't an “or” between whole keywords, as in \\| or (a|b), is left alone.
  */
-fun dropUnfinishedOr(pattern: String): String {
-    if (!endsWithOr(pattern.trimEnd())) return pattern
-    var result = pattern.trimEnd()
-    while (endsWithOr(result)) result = result.dropLast(1).trimEnd()
-    return result
+fun splitKeywords(pattern: String): List<String> {
+    val parts = mutableListOf<String>()
+    var start = 0
+    var i = 0
+    var groups = 0 // how many ( are open
+    var sets = 0 // how many [ are open
+    while (i < pattern.length) {
+        when (pattern[i]) {
+            '\\' -> {
+                // \Q makes everything up to \E ordinary text.
+                if (pattern.startsWith("\\Q", i)) i = pattern.indexOf("\\E", i).takeIf { it >= 0 } ?: pattern.length
+                i++ // skip the character after the \ too
+            }
+            '[' -> sets++
+            ']' -> if (sets > 0) sets--
+            '(' -> if (sets == 0) groups++
+            ')' -> if (sets == 0 && groups > 0) groups--
+            '|' -> if (sets == 0 && groups == 0) {
+                parts += pattern.substring(start, i)
+                start = i + 1
+            }
+        }
+        i++
+    }
+    parts += pattern.substring(start)
+    // Not splitting is always safe, so don't if that would break something this doesn't understand.
+    return if (parts.all { patternError(it, ignoreCase = true) == null }) parts else listOf(pattern)
 }
 
-/** Whether [pattern] ends with | as an “or”, rather than \| which is an ordinary character. */
-private fun endsWithOr(pattern: String): Boolean =
-    pattern.endsWith('|') && pattern.dropLast(1).takeLastWhile { it == '\\' }.length % 2 == 0
+/**
+ * The pattern that looks for any of [keywords]. Blank ones are left out: they would mean “or nothing at
+ * all”, which matches every notification.
+ */
+fun joinKeywords(keywords: List<String>): String =
+    keywords.flatMap(::splitKeywords).filter { it.isNotBlank() }.joinToString("|")
+
+/** The [patternError] of each of [keywords], checked one by one so that each error shows on its own box. */
+fun keywordErrors(keywords: List<String>, ignoreCase: Boolean): List<String?> {
+    val errors = keywords.map { patternError(joinKeywords(listOf(it)), ignoreCase) }
+    if (errors.any { it != null }) return errors
+    // Rarely, keywords are only wrong together, such as when two of them name a group the same.
+    val together = patternError(joinKeywords(keywords), ignoreCase) ?: return errors
+    return errors.dropLast(1) + together
+}
 
 private val REGEX_SPECIALS = "\\^$.|?*+()[]{}".toSet()
 
@@ -111,6 +142,14 @@ fun ruleFrom(n: NotificationInfo) = Rule(
     titlePattern = if (n.title.isNotBlank()) "^${patternAnyNumber(n.title)}$" else "",
     textPattern = if (n.text.isNotBlank()) patternAnyNumber(n.text.lineSequence().first()) else "",
 )
+
+/** [text] on one line and cut short if it's long, to show the user which notification is meant. */
+fun excerpt(text: String, maxLength: Int = 100): String {
+    val line = text.trim().replace(Regex("\\s+"), " ")
+    if (line.length <= maxLength) return line
+    // Don't cut an emoji in half.
+    return line.take(maxLength).dropLastWhile { it.isHighSurrogate() }.trimEnd() + "…"
+}
 
 /** A snapshot of a notification's matchable content. */
 data class NotificationInfo(

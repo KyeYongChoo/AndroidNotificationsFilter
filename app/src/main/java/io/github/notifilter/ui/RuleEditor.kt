@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -57,19 +58,18 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.notifilter.AppLabels
 import io.github.notifilter.NotificationInfo
 import io.github.notifilter.Rule
 import io.github.notifilter.Store
-import io.github.notifilter.addOr
-import io.github.notifilter.dropUnfinishedOr
-import io.github.notifilter.patternError
+import io.github.notifilter.excerpt
+import io.github.notifilter.joinKeywords
+import io.github.notifilter.keywordErrors
+import io.github.notifilter.splitKeywords
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -82,14 +82,15 @@ private const val PREVIEW_LIMIT = 20
 fun RuleEditor(
     initial: Rule,
     isNew: Boolean,
+    source: NotificationInfo?,
     onSave: (Rule) -> Unit,
     onDelete: () -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
     var packageName by rememberSaveable { mutableStateOf(initial.packageName) }
-    var titlePattern by rememberSaveable { mutableStateOf(initial.titlePattern) }
-    var textPattern by rememberSaveable { mutableStateOf(initial.textPattern) }
+    var titleKeywords by rememberSaveable { mutableStateOf(splitKeywords(initial.titlePattern)) }
+    var textKeywords by rememberSaveable { mutableStateOf(splitKeywords(initial.textPattern)) }
     var ignoreCase by rememberSaveable { mutableStateOf(initial.ignoreCase) }
     var enabled by rememberSaveable { mutableStateOf(initial.enabled) }
     var pickingApp by remember { mutableStateOf(false) }
@@ -106,14 +107,14 @@ fun RuleEditor(
 
     val candidate = initial.copy(
         packageName = packageName.trim(),
-        titlePattern = dropUnfinishedOr(titlePattern),
-        textPattern = dropUnfinishedOr(textPattern),
+        titlePattern = remember(titleKeywords) { joinKeywords(titleKeywords) },
+        textPattern = remember(textKeywords) { joinKeywords(textKeywords) },
         ignoreCase = ignoreCase,
         enabled = enabled,
     )
-    val titleError = remember(candidate.titlePattern, ignoreCase) { patternError(candidate.titlePattern, ignoreCase) }
-    val textError = remember(candidate.textPattern, ignoreCase) { patternError(candidate.textPattern, ignoreCase) }
-    val canSave = !candidate.isEmpty && titleError == null && textError == null
+    val titleErrors = remember(titleKeywords, ignoreCase) { keywordErrors(titleKeywords, ignoreCase) }
+    val textErrors = remember(textKeywords, ignoreCase) { keywordErrors(textKeywords, ignoreCase) }
+    val canSave = !candidate.isEmpty && (titleErrors + textErrors).all { it == null }
 
     Scaffold(
         topBar = {
@@ -160,11 +161,11 @@ fun RuleEditor(
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
-            PatternField("Keywords in title", titlePattern, titleError, "Words in its bold first line. Leave empty for any title.") {
-                titlePattern = it
+            KeywordFields("Keywords in title", titleKeywords, titleErrors, titleHelp(source)) {
+                titleKeywords = it
             }
-            PatternField("Keywords in text", textPattern, textError, "Words in the message below the title. Leave empty for any text.") {
-                textPattern = it
+            KeywordFields("Keywords in text", textKeywords, textErrors, textHelp(source)) {
+                textKeywords = it
             }
             // Rules made from a notification fill in both boxes, which is often stricter than needed.
             Text(
@@ -222,6 +223,20 @@ fun RuleEditor(
     }
 }
 
+/** Explains the title box, with the title of the notification the rule is being made from if there is one. */
+private fun titleHelp(source: NotificationInfo?): String = when {
+    source == null -> "Words in its bold first line."
+    source.title.isBlank() -> "This notification has no title."
+    else -> "This notification’s title: “${excerpt(source.title)}”."
+} + " Leave empty for any title."
+
+/** Like [titleHelp], for the text box. */
+private fun textHelp(source: NotificationInfo?): String = when {
+    source == null -> "Words in the message below the title."
+    source.text.isBlank() -> "This notification has no text."
+    else -> "This notification’s text: “${excerpt(source.text)}”."
+} + " Leave empty for any text."
+
 /** What a rule is and what its boxes mean, for someone making one for the first time. */
 @Composable
 private fun Instructions(prefilled: Boolean) {
@@ -258,50 +273,80 @@ private fun NotificationPart(label: String, example: String, style: TextStyle) {
     }
 }
 
-/** A box for keywords or a pattern, with a button to add an alternative. [value] only changes through [onChange]. */
+/**
+ * A box for each of [keywords], any of which can match, with a button to add another. [errors] has an entry
+ * for each keyword. A keyword can also be a pattern.
+ */
 @Composable
-internal fun PatternField(label: String, value: String, error: String?, help: String?, onChange: (String) -> Unit) {
-    // Holds the cursor as well as the text, so it can be put after the | that the button adds.
-    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
-    val focus = remember { FocusRequester() }
-    var focused by remember { mutableStateOf(false) }
+internal fun KeywordFields(
+    label: String,
+    keywords: List<String>,
+    errors: List<String?>,
+    help: String?,
+    onChange: (List<String>) -> Unit,
+) {
+    val lastBox = remember { FocusRequester() }
+    var lastFocused by remember { mutableStateOf(false) }
+    var justAdded by remember { mutableStateOf(false) }
     val button = remember { BringIntoViewRequester() }
     val keyboard = WindowInsets.ime
     val density = LocalDensity.current
-    val showButton = value.isNotBlank()
+    val several = keywords.size > 1
+    val showButton = several || keywords.first().isNotBlank()
+
+    LaunchedEffect(keywords.size) {
+        if (justAdded) lastBox.requestFocus()
+        justAdded = false
+    }
     // Only the line being typed is kept above the keyboard by default, which would hide the button.
-    LaunchedEffect(focused, showButton) {
-        if (!focused || !showButton) return@LaunchedEffect
+    LaunchedEffect(lastFocused, showButton, keywords.size) {
+        if (!lastFocused || !showButton) return@LaunchedEffect
         snapshotFlow { keyboard.getBottom(density) }.collectLatest {
             delay(100) // until the keyboard has stopped moving
             button.bringIntoView()
         }
     }
     Column {
-        OutlinedTextField(
-            value = field,
-            onValueChange = {
-                field = it
-                if (it.text != value) onChange(it.text)
-            },
-            label = { Text(label) },
-            placeholder = { Text("Anything") },
-            isError = error != null,
-            supportingText = (error ?: help)?.let { { Text(it) } },
-            textStyle = TextStyle(fontFamily = FontFamily.Monospace),
-            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-            modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused },
-        )
-        // | is hard to find on phone keyboards, and hard to guess, so this types it.
+        keywords.forEachIndexed { index, keyword ->
+            val error = errors[index]
+            if (index > 0) {
+                Text("or", Modifier.padding(start = 16.dp, top = 4.dp), style = MaterialTheme.typography.titleMedium)
+            }
+            OutlinedTextField(
+                value = keyword,
+                onValueChange = { new -> onChange(keywords.mapIndexed { i, old -> if (i == index) new else old }) },
+                label = { Text(if (index == 0) label else "Another keyword") },
+                placeholder = { Text(if (several) "Type a keyword" else "Anything") },
+                isError = error != null,
+                supportingText = (error ?: help.takeIf { index == 0 })?.let { { Text(it) } },
+                trailingIcon = if (several) {
+                    {
+                        IconButton(onClick = { onChange(keywords.filterIndexed { i, _ -> i != index }) }) {
+                            Icon(Icons.Default.Close, "Remove this keyword")
+                        }
+                    }
+                } else {
+                    null
+                },
+                textStyle = TextStyle(fontFamily = FontFamily.Monospace),
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                modifier = Modifier.fillMaxWidth().then(
+                    if (index == keywords.lastIndex) {
+                        Modifier.focusRequester(lastBox).onFocusChanged { lastFocused = it.isFocused }
+                    } else {
+                        Modifier
+                    },
+                ),
+            )
+        }
         if (showButton) {
             TextButton(
                 onClick = {
-                    val text = addOr(value)
-                    field = TextFieldValue(text, TextRange(text.length))
-                    onChange(text)
-                    focus.requestFocus()
+                    justAdded = true
+                    // Keyboards add a space after a suggested word, which would be looked for too.
+                    onChange(keywords.map { it.trimEnd() } + "")
                 },
-                enabled = error == null && dropUnfinishedOr(value) == value,
+                enabled = errors.all { it == null } && keywords.none { it.isBlank() },
                 modifier = Modifier.bringIntoViewRequester(button),
             ) { Text("Add another keyword") }
         }

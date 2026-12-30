@@ -9,7 +9,7 @@ A free, open-source Android app that automatically dismisses notifications match
 - **Create rules from the notification shade.** Add the **"Filter a notification"** Quick Settings tile. Pull down the shade, tap the tile, pick the notification you're annoyed by, and you get a pre-filled rule. Save it and the notification is dismissed straight away.
 - **Pause tile.** A second **"Notification filter"** tile turns all filtering on or off. On Android 13+ add it with **⋮ → Add Pause tile**; on older versions, edit your Quick Settings panel and drag it in.
 - **Pattern guide.** **How to write patterns**, in the rule editor, starts with plain keywords and then teaches regular expressions by example, with a box to try your own.
-- **Several keywords, no symbols to remember.** **Add another keyword** puts the regex "or" (`|`) in for you.
+- **Several keywords, no symbols to remember.** **Add another keyword** gives each one its own box, and the rule looks for any of them.
 - **Live preview.** While you edit a rule, you see which notifications in your Recent and Filtered tabs it matches.
 - **Filtered history.** See what was dismissed and which rule did it. Tap **Open** to see one you needed after all: recent ones open exactly where the notification would have taken you, older ones open their app. Tap **Select** to remove just some entries, or **Clear** to remove them all.
 - **Recent mirrors your notification shade.** It lists what's in the shade right now. A notification leaves the list when you swipe it away, open it, or a rule hides it.

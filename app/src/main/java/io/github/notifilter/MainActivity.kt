@@ -65,7 +65,8 @@ class MainActivity : ComponentActivity() {
     /** Opened from the Quick Settings tile: finish after saving so the user lands back where they were. */
     private var fromTile = false
 
-    private data class Editing(val rule: Rule, val isNew: Boolean)
+    /** [source] is the notification a new rule is being made from, if any. */
+    private data class Editing(val rule: Rule, val isNew: Boolean, val source: NotificationInfo? = null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -115,6 +116,7 @@ class MainActivity : ComponentActivity() {
                 onTabChange = { tab = it },
                 onOpenAccessSettings = ::openAccessSettings,
                 onEditRule = { rule, isNew -> editing = Editing(rule, isNew) },
+                onFilterNotification = { editing = Editing(ruleFrom(it), isNew = true, source = it) },
                 onAddTile = if (Build.VERSION.SDK_INT >= 33) {
                     {
                         requestAddTile(
@@ -148,6 +150,7 @@ class MainActivity : ComponentActivity() {
                 RuleEditor(
                     initial = current.rule,
                     isNew = current.isNew,
+                    source = current.source,
                     onSave = ::saveRule,
                     onDelete = {
                         Store.deleteRule(current.rule.id)

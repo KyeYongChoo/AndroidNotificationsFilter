@@ -36,8 +36,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.github.notifilter.PatternLesson
 import io.github.notifilter.Rule
-import io.github.notifilter.dropUnfinishedOr
-import io.github.notifilter.patternError
+import io.github.notifilter.joinKeywords
+import io.github.notifilter.keywordErrors
 import io.github.notifilter.patternLessons
 import java.util.regex.Pattern
 
@@ -78,23 +78,23 @@ fun PatternGuide(onBack: () -> Unit) {
 
 @Composable
 private fun TryIt() {
-    var pattern by rememberSaveable { mutableStateOf("sale") }
+    var keywords by rememberSaveable { mutableStateOf(listOf("sale")) }
     var sample by rememberSaveable { mutableStateOf("Big SALE today") }
-    val finished = dropUnfinishedOr(pattern)
-    val error = remember(finished) { patternError(finished, ignoreCase = true) }
+    val pattern = remember(keywords) { joinKeywords(keywords) }
+    val errors = remember(keywords) { keywordErrors(keywords, ignoreCase = true) }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Try it", style = MaterialTheme.typography.titleMedium)
-            PatternField("Keyword or pattern", pattern, error, help = null) { pattern = it }
+            KeywordFields("Keyword or pattern", keywords, errors, help = null) { keywords = it }
             OutlinedTextField(
                 value = sample,
                 onValueChange = { sample = it },
                 label = { Text("Notification text") },
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (error == null) {
-                val matches = remember(finished, sample) {
-                    finished.isBlank() || Pattern.compile(finished, Rule().flags).matcher(sample).find()
+            if (errors.all { it == null }) {
+                val matches = remember(pattern, sample) {
+                    pattern.isBlank() || Pattern.compile(pattern, Rule().flags).matcher(sample).find()
                 }
                 Verdict(if (matches) "It matches" else "It doesn’t match", matches)
             }

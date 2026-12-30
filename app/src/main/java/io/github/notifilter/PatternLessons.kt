@@ -24,7 +24,8 @@ val patternLessons = listOf(
     ),
     PatternLesson(
         "Any of several keywords",
-        "Tap Add another keyword below the box, then type the next one. It puts | between them, which means “or”.",
+        "Tap Add another keyword to get a box for each one. A notification only needs to contain one of them. " +
+            "In a single box, put | between them instead. It means “or”.",
         "sale|promo|coupon",
         matches = listOf("Your promo code", "Coupon inside"),
         misses = listOf("Your receipt"),
