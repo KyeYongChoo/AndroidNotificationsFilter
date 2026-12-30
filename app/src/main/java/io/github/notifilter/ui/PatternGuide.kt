@@ -36,11 +36,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.github.notifilter.PatternLesson
 import io.github.notifilter.Rule
+import io.github.notifilter.dropUnfinishedOr
 import io.github.notifilter.patternError
 import io.github.notifilter.patternLessons
 import java.util.regex.Pattern
 
-/** Teaches the patterns used in a rule's Title and Text boxes, by example and with a box to experiment in. */
+/** Teaches the patterns used in a rule's keyword boxes, by example and with a box to experiment in. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PatternGuide(onBack: () -> Unit) {
@@ -64,8 +65,9 @@ fun PatternGuide(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                "The Title and Text boxes of a rule hold patterns, which describe the words to look for. They’re " +
-                    "also called regular expressions, or regex. You can go a long way with just the first example.",
+                "To hide notifications that contain a word, just type that word. Most rules need nothing more. " +
+                    "The rest of this page is for when you want to be more exact, using patterns, also called " +
+                    "regular expressions or regex.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             TryIt()
@@ -76,13 +78,14 @@ fun PatternGuide(onBack: () -> Unit) {
 
 @Composable
 private fun TryIt() {
-    var pattern by rememberSaveable { mutableStateOf("\\d+% off") }
-    var sample by rememberSaveable { mutableStateOf("Get 50% off today") }
-    val error = remember(pattern) { patternError(pattern, ignoreCase = true) }
+    var pattern by rememberSaveable { mutableStateOf("sale") }
+    var sample by rememberSaveable { mutableStateOf("Big SALE today") }
+    val finished = dropUnfinishedOr(pattern)
+    val error = remember(finished) { patternError(finished, ignoreCase = true) }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Try it", style = MaterialTheme.typography.titleMedium)
-            PatternField("Pattern", pattern, error, help = null) { pattern = it }
+            PatternField("Keyword or pattern", pattern, error, help = null) { pattern = it }
             OutlinedTextField(
                 value = sample,
                 onValueChange = { sample = it },
@@ -90,8 +93,8 @@ private fun TryIt() {
                 modifier = Modifier.fillMaxWidth(),
             )
             if (error == null) {
-                val matches = remember(pattern, sample) {
-                    pattern.isBlank() || Pattern.compile(pattern, Rule().flags).matcher(sample).find()
+                val matches = remember(finished, sample) {
+                    finished.isBlank() || Pattern.compile(finished, Rule().flags).matcher(sample).find()
                 }
                 Verdict(if (matches) "It matches" else "It doesn’t match", matches)
             }

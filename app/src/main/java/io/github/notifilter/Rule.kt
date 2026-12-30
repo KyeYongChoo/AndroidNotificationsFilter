@@ -66,6 +66,24 @@ fun patternError(pattern: String, ignoreCase: Boolean): String? {
     }
 }
 
+/** Adds an “or” (|) to the end of [pattern], ready for another keyword to be typed after it. */
+fun addOr(pattern: String): String = pattern.trimEnd() + "|"
+
+/**
+ * Removes any “or” (|) at the end of [pattern] that has no keyword after it yet. Left in, it would mean
+ * “or nothing at all”, which matches every notification.
+ */
+fun dropUnfinishedOr(pattern: String): String {
+    if (!endsWithOr(pattern.trimEnd())) return pattern
+    var result = pattern.trimEnd()
+    while (endsWithOr(result)) result = result.dropLast(1).trimEnd()
+    return result
+}
+
+/** Whether [pattern] ends with | as an “or”, rather than \| which is an ordinary character. */
+private fun endsWithOr(pattern: String): Boolean =
+    pattern.endsWith('|') && pattern.dropLast(1).takeLastWhile { it == '\\' }.length % 2 == 0
+
 private val REGEX_SPECIALS = "\\^$.|?*+()[]{}".toSet()
 
 /** Escapes [literal] so it can be used as a regex that matches exactly that text. */

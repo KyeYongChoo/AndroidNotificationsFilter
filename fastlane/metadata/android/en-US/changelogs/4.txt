@@ -1,0 +1,4 @@
+- New "Add another keyword" button, so one rule can look for any of several words
+- Clearer names for the boxes in a rule: Keywords in title, Keywords in text
+- Simpler rule page: capital letters never matter, and new rules no longer show an off switch
+- The pattern guide starts with a plain keyword and has an easier example for symbols

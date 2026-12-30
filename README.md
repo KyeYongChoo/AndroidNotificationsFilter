@@ -8,7 +8,8 @@ A free, open-source Android app that automatically dismisses notifications match
 - **Manage rules in bulk.** Tap **Select** (or long-press a rule), then turn the selected rules on or off or delete them. *Delete all rules* is in the ⋮ menu.
 - **Create rules from the notification shade.** Add the **"Filter a notification"** Quick Settings tile. Pull down the shade, tap the tile, pick the notification you're annoyed by, and you get a pre-filled rule. Save it and the notification is dismissed straight away.
 - **Pause tile.** A second **"Notification filter"** tile turns all filtering on or off. On Android 13+ add it with **⋮ → Add Pause tile**; on older versions, edit your Quick Settings panel and drag it in.
-- **Pattern guide.** **How to write patterns**, in the rule editor, teaches regular expressions by example, with a box to try your own.
+- **Pattern guide.** **How to write patterns**, in the rule editor, starts with plain keywords and then teaches regular expressions by example, with a box to try your own.
+- **Several keywords, no symbols to remember.** **Add another keyword** puts the regex "or" (`|`) in for you.
 - **Live preview.** While you edit a rule, you see which notifications in your Recent and Filtered tabs it matches.
 - **Filtered history.** See what was dismissed and which rule did it. Tap **Open** to see one you needed after all: recent ones open exactly where the notification would have taken you, older ones open their app. Tap **Select** to remove just some entries, or **Clear** to remove them all.
 - **Recent mirrors your notification shade.** It lists what's in the shade right now. A notification leaves the list when you swipe it away, open it, or a rule hides it.
@@ -30,11 +31,12 @@ The first time you open the app, a guided tutorial walks you through filtering y
 
 How a rule decides whether to hide a notification:
 
-- **All filled-in conditions must match.** A rule has up to three: **App** (an exact app), **Title** and **Text**. Blank conditions are ignored.
-- **Title and Text match anywhere.** They're [Java regular expressions](https://developer.android.com/reference/java/util/regex/Pattern), so `sale` matches "Big SALE today". To match the whole field instead, wrap the pattern in `^` and `$`. "Ignore case" is on by default.
+- **All filled-in conditions must match.** A rule has up to three: **App** (an exact app), **Keywords in title** and **Keywords in text**. Blank conditions are ignored.
+- **Keywords match anywhere.** They're [Java regular expressions](https://developer.android.com/reference/java/util/regex/Pattern), so `sale` matches "Big SALE today". To match the whole field instead, wrap the pattern in `^` and `$`. Capital letters don't matter; start the pattern with `(?-i)` if they should. A `/` is just a slash, not "or", because it's common in real notifications (24/7, dates, links).
 - **Title** is the notification's title, or its expanded title if it only has that.
 - **Text** is everything else, one part per line: the text, expanded text, sub-text, inbox lines and messaging-style messages. A pattern can match within any of those lines. `^` and `$` mean the start and end of the whole block, not of each line (start the pattern with `(?m)` to change that), and `.` doesn't match across lines.
 - **Rules made from a notification** (from the Recent tab or the Quick Settings tile) start as: the same app, the exact title (`^…$`), and the text's first line matching anywhere. Every number becomes `\d+` (any number), so a rule made from "3 new messages" also catches "12 new messages", and one made from a code message catches the next code. Loosen it further before saving if you like.
+- **Often the title or the text is enough by itself.** If an SMS sender's titles vary, leave the title blank and match `promotion` in the text. If the title is always "Try the trending" and the text varies, match the title and leave the text blank.
 
 | Goal | App | Title | Text |
 |---|---|---|---|

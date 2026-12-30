@@ -5,14 +5,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -45,20 +49,30 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.notifilter.AppLabels
 import io.github.notifilter.NotificationInfo
 import io.github.notifilter.Rule
 import io.github.notifilter.Store
+import io.github.notifilter.addOr
+import io.github.notifilter.dropUnfinishedOr
 import io.github.notifilter.patternError
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.withContext
 
 private const val PREVIEW_LIMIT = 20
@@ -92,13 +106,13 @@ fun RuleEditor(
 
     val candidate = initial.copy(
         packageName = packageName.trim(),
-        titlePattern = titlePattern,
-        textPattern = textPattern,
+        titlePattern = dropUnfinishedOr(titlePattern),
+        textPattern = dropUnfinishedOr(textPattern),
         ignoreCase = ignoreCase,
         enabled = enabled,
     )
-    val titleError = remember(titlePattern, ignoreCase) { patternError(titlePattern, ignoreCase) }
-    val textError = remember(textPattern, ignoreCase) { patternError(textPattern, ignoreCase) }
+    val titleError = remember(candidate.titlePattern, ignoreCase) { patternError(candidate.titlePattern, ignoreCase) }
+    val textError = remember(candidate.textPattern, ignoreCase) { patternError(candidate.textPattern, ignoreCase) }
     val canSave = !candidate.isEmpty && titleError == null && textError == null
 
     Scaffold(
@@ -146,30 +160,45 @@ fun RuleEditor(
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
-            PatternField("Title", titlePattern, titleError, "Words in its bold first line. Leave empty for any title.") {
+            PatternField("Keywords in title", titlePattern, titleError, "Words in its bold first line. Leave empty for any title.") {
                 titlePattern = it
             }
-            PatternField("Text", textPattern, textError, "Words in the message below the title. Leave empty for any text.") {
+            PatternField("Keywords in text", textPattern, textError, "Words in the message below the title. Leave empty for any text.") {
                 textPattern = it
             }
+            // Rules made from a notification fill in both boxes, which is often stricter than needed.
             Text(
-                "Title and Text find your words anywhere, so “sale” also catches “Big sale today”. Some symbols, " +
-                    "such as ^ and \\d+, have special meanings.",
+                "Often just one of these two boxes is enough. If the title keeps changing, as in many text " +
+                    "messages, leave it empty and put a word like “promotion” in the text box. If the title " +
+                    "stays the same, like “Try the trending”, keep it and leave the text box empty.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                "Keywords are found anywhere, so “sale” also catches “Big sale today”. " +
+                    (if (ignoreCase) "Capital letters don’t matter. " else "") +
+                    "Some symbols, such as ^ and \\d+, have special meanings.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedButton(onClick = { showGuide = true }) { Text("How to write patterns") }
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = ignoreCase, onCheckedChange = { ignoreCase = it })
-                Text("Ignore case", Modifier.clickable { ignoreCase = !ignoreCase })
+            // Capitals never matter in new rules. Only rules from older versions, where this could be
+            // unticked, still show it, so they keep working as they were and can be changed.
+            if (!initial.ignoreCase) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = ignoreCase, onCheckedChange = { ignoreCase = it })
+                    Text("Ignore capitalization", Modifier.clickable { ignoreCase = !ignoreCase })
+                }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Rule enabled", Modifier.weight(1f))
-                Switch(checked = enabled, onCheckedChange = { enabled = it })
+            // A rule that's still being made has nothing to turn off yet.
+            if (!isNew) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Rule enabled", Modifier.weight(1f))
+                    Switch(checked = enabled, onCheckedChange = { enabled = it })
+                }
             }
             if (candidate.isEmpty) {
-                Text("Fill in at least one of App, Title and Text.", color = MaterialTheme.colorScheme.error)
+                Text("Fill in at least one box: the app, or keywords in the title or text.", color = MaterialTheme.colorScheme.error)
             }
 
             HorizontalDivider()
@@ -229,19 +258,54 @@ private fun NotificationPart(label: String, example: String, style: TextStyle) {
     }
 }
 
+/** A box for keywords or a pattern, with a button to add an alternative. [value] only changes through [onChange]. */
 @Composable
 internal fun PatternField(label: String, value: String, error: String?, help: String?, onChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        label = { Text(label) },
-        placeholder = { Text("Anything") },
-        isError = error != null,
-        supportingText = (error ?: help)?.let { { Text(it) } },
-        textStyle = TextStyle(fontFamily = FontFamily.Monospace),
-        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-        modifier = Modifier.fillMaxWidth(),
-    )
+    // Holds the cursor as well as the text, so it can be put after the | that the button adds.
+    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    val focus = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    val button = remember { BringIntoViewRequester() }
+    val keyboard = WindowInsets.ime
+    val density = LocalDensity.current
+    val showButton = value.isNotBlank()
+    // Only the line being typed is kept above the keyboard by default, which would hide the button.
+    LaunchedEffect(focused, showButton) {
+        if (!focused || !showButton) return@LaunchedEffect
+        snapshotFlow { keyboard.getBottom(density) }.collectLatest {
+            delay(100) // until the keyboard has stopped moving
+            button.bringIntoView()
+        }
+    }
+    Column {
+        OutlinedTextField(
+            value = field,
+            onValueChange = {
+                field = it
+                if (it.text != value) onChange(it.text)
+            },
+            label = { Text(label) },
+            placeholder = { Text("Anything") },
+            isError = error != null,
+            supportingText = (error ?: help)?.let { { Text(it) } },
+            textStyle = TextStyle(fontFamily = FontFamily.Monospace),
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+            modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused },
+        )
+        // | is hard to find on phone keyboards, and hard to guess, so this types it.
+        if (showButton) {
+            TextButton(
+                onClick = {
+                    val text = addOr(value)
+                    field = TextFieldValue(text, TextRange(text.length))
+                    onChange(text)
+                    focus.requestFocus()
+                },
+                enabled = error == null && dropUnfinishedOr(value) == value,
+                modifier = Modifier.bringIntoViewRequester(button),
+            ) { Text("Add another keyword") }
+        }
+    }
 }
 
 /** Shows which of the notifications we know about, in the shade or already filtered, this rule matches. */

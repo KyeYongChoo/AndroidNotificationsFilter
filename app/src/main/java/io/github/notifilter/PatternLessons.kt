@@ -15,16 +15,16 @@ class PatternLesson(
 /** Simplest first, so readers can stop as soon as they know enough. */
 val patternLessons = listOf(
     PatternLesson(
-        "Plain words",
+        "Keywords",
         "Most rules only need a word or phrase. It can appear anywhere, even inside a longer word, and " +
-            "capital letters don’t matter while Ignore case is ticked.",
+            "capital letters don’t matter.",
         "sale",
         matches = listOf("Big SALE today", "Wholesale prices"),
         misses = listOf("New arrivals"),
     ),
     PatternLesson(
-        "Any of several words",
-        "Put | between the choices. It means “or”.",
+        "Any of several keywords",
+        "Tap Add another keyword below the box, then type the next one. It puts | between them, which means “or”.",
         "sale|promo|coupon",
         matches = listOf("Your promo code", "Coupon inside"),
         misses = listOf("Your receipt"),
@@ -58,11 +58,11 @@ val patternLessons = listOf(
         misses = listOf("Download finished"),
     ),
     PatternLesson(
-        "Symbols as themselves",
-        "These symbols have special meanings: . ? * + | ^ $ \\ ( ) [ ] { }. To match one as an ordinary " +
-            "character, put \\ in front of it.",
-        "\\$5\\.00",
-        matches = listOf("Only $5.00 today"),
-        misses = listOf("Only $5 today"),
+        "Finding symbols like $ and ?",
+        "Some symbols do a special job in patterns: . ? * + | ^ $ \\ ( ) [ ] { }. To look for the symbol itself, " +
+            "type \\ just before it. So to find $5, type \\$5.",
+        "\\$5",
+        matches = listOf("Only $5 today"),
+        misses = listOf("Only 5 left"),
     ),
 )

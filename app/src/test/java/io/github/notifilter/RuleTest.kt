@@ -32,6 +32,9 @@ class RuleTest {
     fun ignoreCaseIsRespected() {
         assertTrue(Rule(titlePattern = "sale").matches(notification(title = "SALE")))
         assertFalse(Rule(titlePattern = "sale", ignoreCase = false).matches(notification(title = "SALE")))
+        // The README's way to make capitals matter in a new rule.
+        assertFalse(Rule(titlePattern = "(?-i)sale").matches(notification(title = "SALE")))
+        assertTrue(Rule(titlePattern = "(?-i)sale").matches(notification(title = "sale")))
     }
 
     @Test
@@ -47,6 +50,28 @@ class RuleTest {
         val ok = Rule(titlePattern = "a")
         val compiled = compileAll(listOf(ok, Rule(titlePattern = "b", enabled = false), Rule(titlePattern = "[")))
         assertEquals(listOf(ok), compiled.map { it.rule })
+    }
+
+    @Test
+    fun addOrStartsAnotherKeyword() {
+        assertEquals("sale|", addOr("sale"))
+        assertEquals("sale|", addOr("sale ")) // keyboards add a space after a suggested word
+        val rule = Rule(titlePattern = addOr("^Flash sale$") + "promo")
+        assertTrue(rule.matches(notification(title = "Flash sale")))
+        assertTrue(rule.matches(notification(title = "New promo")))
+        assertFalse(rule.matches(notification(title = "Your receipt")))
+    }
+
+    @Test
+    fun unfinishedOrIsDroppedSoItCannotMatchEverything() {
+        assertEquals("sale", dropUnfinishedOr("sale|"))
+        assertEquals("sale", dropUnfinishedOr("sale| "))
+        assertEquals("sale", dropUnfinishedOr("sale||"))
+        assertEquals("", dropUnfinishedOr("|"))
+        assertEquals("sale|promo", dropUnfinishedOr("sale|promo"))
+        assertEquals("sale ", dropUnfinishedOr("sale "))
+        assertEquals("a\\|", dropUnfinishedOr("a\\|")) // an ordinary | character
+        assertEquals("a\\\\", dropUnfinishedOr("a\\\\|")) // an ordinary \ character, then an “or”
     }
 
     @Test
