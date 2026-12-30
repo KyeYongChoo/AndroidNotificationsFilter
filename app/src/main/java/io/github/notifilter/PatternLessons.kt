@@ -31,11 +31,19 @@ val patternLessons = listOf(
         misses = listOf("Your receipt"),
     ),
     PatternLesson(
+        "Any one digit",
+        "\\d stands for a single digit, from 0 to 9.",
+        "Only \\d left",
+        matches = listOf("Only 5 left"),
+        misses = listOf("Only 50 left"),
+    ),
+    PatternLesson(
         "Any number",
-        "\\d+ stands for a number of any length.",
-        "\\d+% off",
-        matches = listOf("Get 5% off", "Now 50% off everything"),
-        misses = listOf("Half price today"),
+        "With a + after it, \\d+ stands for a whole number, whether it has one digit or many. This is usually the " +
+            "one you want.",
+        "Only \\d+ left",
+        matches = listOf("Only 5 left", "Only 50 left"),
+        misses = listOf("Only a few left"),
     ),
     PatternLesson(
         "Anything in between",
@@ -53,15 +61,16 @@ val patternLessons = listOf(
     ),
     PatternLesson(
         "Whole words only",
-        "\\b marks the edge of a word, so a short word isn’t found inside a longer one.",
-        "\\bad\\b",
-        matches = listOf("Ad: new shoes"),
-        misses = listOf("Download finished"),
+        "“sale” is also found inside “wholesale”. To find it only as a word by itself, type \\b just before and " +
+            "just after it.",
+        "\\bsale\\b",
+        matches = listOf("Big sale today"),
+        misses = listOf("Wholesale prices"),
     ),
     PatternLesson(
-        "Finding symbols like $ and ?",
-        "Some symbols do a special job in patterns: . ? * + | ^ $ \\ ( ) [ ] { }. To look for the symbol itself, " +
-            "type \\ just before it. So to find $5, type \\$5.",
+        "Finding a price like $5",
+        "Typing $5 by itself won’t find it, because $ has a special job in patterns. Type \\ just before it to look " +
+            "for the symbol itself. The same goes for these: . ? * + | ^ $ \\ ( ) [ ] { }.",
         "\\$5",
         matches = listOf("Only $5 today"),
         misses = listOf("Only 5 left"),

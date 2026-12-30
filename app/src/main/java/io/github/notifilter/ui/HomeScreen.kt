@@ -548,7 +548,7 @@ private fun RulesList(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (app != null && rule.titlePattern.isBlank() && rule.textPattern.isBlank()) {
+                        if (rule.matchesWholeApp) {
                             Text("Every notification", style = MaterialTheme.typography.bodySmall)
                         }
                         if (rule.titlePattern.isNotBlank()) PatternLine("Title", rule.titlePattern)

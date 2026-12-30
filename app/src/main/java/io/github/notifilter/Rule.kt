@@ -22,6 +22,10 @@ data class Rule(
     val isEmpty: Boolean
         get() = packageName.isBlank() && titlePattern.isBlank() && textPattern.isBlank()
 
+    /** Whether the rule only looks at the app, so it hides everything that app posts. */
+    val matchesWholeApp: Boolean
+        get() = packageName.isNotBlank() && titlePattern.isBlank() && textPattern.isBlank()
+
     /** What the rule looks for, in one line, to tell it apart from others where its app is already shown. */
     val summary: String
         get() = titlePattern.ifBlank { textPattern.ifBlank { "everything from this app" } }

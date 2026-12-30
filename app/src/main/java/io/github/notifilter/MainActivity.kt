@@ -186,8 +186,13 @@ class MainActivity : ComponentActivity() {
             // (editing a rule, or + later on) is left alone until the user comes back.
             return if (it.isNew && tourProgress == TourProgress.Start) {
                 TourStep(
-                    "This rule is already filled in. Tap Save to hide that notification and others like it. " +
-                        "Just practising? You can delete the rule afterwards.",
+                    if (it.rule.matchesWholeApp) {
+                        "That notification has no title or text, so this rule would hide everything from its app. " +
+                            "Go back and pick another one, or tap Save to practise and delete the rule afterwards."
+                    } else {
+                        "This rule is already filled in. Tap Save to hide that notification and others like it. " +
+                            "Just practising? You can delete the rule afterwards."
+                    },
                     TourTarget.SaveRule,
                 )
             } else {

@@ -92,6 +92,14 @@ class RuleTest {
     }
 
     @Test
+    fun ruleFromBlankNotificationMatchesWholeApp() {
+        assertTrue(ruleFrom(notification(title = "", text = "")).matchesWholeApp)
+        assertFalse(ruleFrom(notification(title = "Sale", text = "")).matchesWholeApp)
+        assertFalse(ruleFrom(notification(title = "", text = "Sale")).matchesWholeApp)
+        assertFalse(Rule().matchesWholeApp)
+    }
+
+    @Test
     fun keywordErrorsAreFoundOneByOne() {
         assertEquals(listOf(null, null), keywordErrors(listOf("sale", ""), true))
         // Joined, these would be the valid (|), which matches everything.

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -145,7 +146,7 @@ fun RuleEditor(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (isNew) Instructions(prefilled = !initial.isEmpty)
+            if (isNew) Instructions(initial)
             OutlinedTextField(
                 value = packageName,
                 onValueChange = { packageName = it },
@@ -167,6 +168,7 @@ fun RuleEditor(
             KeywordFields("Keywords in text", textKeywords, textErrors, textHelp(source)) {
                 textKeywords = it
             }
+            if (candidate.matchesWholeApp) WholeAppWarning(candidate.packageName)
             // Rules made from a notification fill in both boxes, which is often stricter than needed.
             Text(
                 "Often just one of these two boxes is enough. If the title keeps changing, as in many text " +
@@ -237,11 +239,30 @@ private fun textHelp(source: NotificationInfo?): String = when {
     else -> "This notification’s text: “${excerpt(source.text)}”."
 } + " Leave empty for any text."
 
+/** Shown while a rule has an app and no keywords, which is easy to end up with by accident. */
+@Composable
+private fun WholeAppWarning(packageName: String) {
+    val app = AppLabels.get(LocalContext.current, packageName) ?: packageName
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    ) {
+        Text(
+            "This will hide every notification from $app. To hide only some, add a keyword above.",
+            Modifier.padding(16.dp),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+    }
+}
+
 /** What a rule is and what its boxes mean, for someone making one for the first time. */
 @Composable
-private fun Instructions(prefilled: Boolean) {
+private fun Instructions(initial: Rule) {
     Text(
-        if (prefilled) {
+        if (initial.matchesWholeApp) {
+            "The notification you picked has no title or text, so this filtering rule is only filled in with its " +
+                "app. Add a keyword unless you want to hide everything from that app."
+        } else if (!initial.isEmpty) {
             "This filtering rule is filled in to hide the notification you picked, and others like it. " +
                 "Save it as it is, or change the boxes to hide more or fewer notifications."
         } else {
